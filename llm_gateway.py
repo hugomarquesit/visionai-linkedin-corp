@@ -479,7 +479,8 @@ class LLMGateway:
     """
 
     def __init__(self, env_path: Optional[str] = None):
-        self.env_path = env_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        from database import DATA_DIR
+        self.env_path = env_path or os.path.join(DATA_DIR, ".env")
         self.last_used_model: str = ""
         self.last_used_provider: str = ""
         self._gemini_client = None

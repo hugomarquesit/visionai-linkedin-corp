@@ -21,11 +21,11 @@ from dotenv import load_dotenv
 from linkedin_corp import LinkedInCorporate
 from gemini_studio import GeminiStudio
 from llm_gateway import MODEL_CATALOG
-from database import init_db, db_session, get_brand_dna_dict, PostDraft, BrandDNA, ScheduledPost
-
-init_db()
+from database import init_db, db_session, get_brand_dna_dict, DATA_DIR, PostDraft, BrandDNA, ScheduledPost
 
 load_dotenv()
+load_dotenv(os.path.join(DATA_DIR, ".env"), override=True)
+init_db()
 
 # ── Config ─────────────────────────────────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
