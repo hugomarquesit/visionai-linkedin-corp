@@ -520,8 +520,10 @@ class LLMGateway:
         env_nvidia = sanitize_key(os.getenv("NVIDIA_API_KEY") or os.getenv("NVIDIA_NIM_API_KEY") or "", "NVIDIA_API_KEY")
         env_gemini = sanitize_key(os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY") or "", "GEMINI_API_KEY")
 
-        nvidia_key = db_cfg.get("nvidia_api_key") or env_nvidia
-        gemini_key = db_cfg.get("gemini_api_key") or env_gemini
+        raw_db_nv = db_cfg.get("nvidia_api_key")
+        raw_db_gm = db_cfg.get("gemini_api_key")
+        nvidia_key = "" if raw_db_nv == "__DISABLED__" else (raw_db_nv or env_nvidia)
+        gemini_key = "" if raw_db_gm == "__DISABLED__" else (raw_db_gm or env_gemini)
 
         # Sync runtime os.environ so any module reading env sees the latest key immediately
         if nvidia_key:
@@ -599,20 +601,46 @@ class LLMGateway:
             if "fallback_to_gemini" in updates and updates["fallback_to_gemini"] is not None:
                 cfg.fallback_to_gemini = bool(updates["fallback_to_gemini"])
 
-            # Only overwrite API keys if a non-empty new key was explicitly provided
-            if updates.get("nvidia_api_key"):
+            if updates.get("clear_nvidia_key"):
+                cfg.nvidia_api_key = "__DISABLED__"
+                env_updates["NVIDIA_API_KEY"] = ""
+                os.environ.pop("NVIDIA_API_KEY", None)
+            elif updates.get("nvidia_api_key"):
                 clean_nv = sanitize_key(updates["nvidia_api_key"], "NVIDIA_API_KEY")
                 if clean_nv and "••••" not in clean_nv:
                     cfg.nvidia_api_key = clean_nv
                     env_updates["NVIDIA_API_KEY"] = clean_nv
                     os.environ["NVIDIA_API_KEY"] = clean_nv
 
-            if updates.get("gemini_api_key"):
+            if updates.get("clear_gemini_key"):
+                cfg.gemini_api_key = "__DISABLED__"
+                env_updates["GEMINI_API_KEY"] = ""
+                os.environ.pop("GEMINI_API_KEY", None)
+            elif updates.get("gemini_api_key"):
                 clean_gm = sanitize_key(updates["gemini_api_key"], "GEMINI_API_KEY")
                 if clean_gm and "••••" not in clean_gm:
                     cfg.gemini_api_key = clean_gm
                     env_updates["GEMINI_API_KEY"] = clean_gm
                     os.environ["GEMINI_API_KEY"] = clean_gm
+
+            # Auto-switch away from any provider whose key was just cleared
+            has_nv = bool(cfg.nvidia_api_key and cfg.nvidia_api_key != "__DISABLED__") or (cfg.nvidia_api_key != "__DISABLED__" and bool(os.getenv("NVIDIA_API_KEY")))
+            has_gm = bool(cfg.gemini_api_key and cfg.gemini_api_key != "__DISABLED__") or (cfg.gemini_api_key != "__DISABLED__" and bool(os.getenv("GEMINI_API_KEY")))
+            if cfg.text_provider == "gemini" and not has_gm and has_nv:
+                cfg.text_provider = "nvidia"
+                cfg.text_model = "mistralai/mistral-large-4-1t-a52b"
+                cfg.fast_model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+            elif cfg.text_provider == "nvidia" and not has_nv and has_gm:
+                cfg.text_provider = "gemini"
+                cfg.text_model = "gemini-2.5-flash"
+                cfg.fast_model = "gemini-2.5-flash"
+
+            if cfg.image_provider == "gemini" and not has_gm and has_nv:
+                cfg.image_provider = "nvidia"
+                cfg.image_model = "black-forest-labs/flux.2-klein-4b"
+            elif cfg.image_provider == "nvidia" and not has_nv and has_gm:
+                cfg.image_provider = "gemini"
+                cfg.image_model = "gemini-2.5-flash-image"
 
             db.commit()
             if sync_env and env_updates:
@@ -622,6 +650,17 @@ class LLMGateway:
 
         self.reload_config()
         return self.get_public_config()
+
+    def get_catalog_with_status(self) -> List[Dict[str, Any]]:
+        """Returns MODEL_CATALOG annotated with enabled=True/False based on configured API keys."""
+        provider_ready = {
+            "nvidia": bool(self.config.get("nvidia_api_key")),
+            "gemini": bool(self.config.get("gemini_api_key")),
+        }
+        return [
+            {**m, "enabled": provider_ready.get(m["provider"], False)}
+            for m in MODEL_CATALOG
+        ]
 
     def get_public_config(self) -> Dict[str, Any]:
         """Returns safe config for UI (API keys masked, never raw)."""

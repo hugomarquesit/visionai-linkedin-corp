@@ -1831,32 +1831,83 @@ let aiModelsCatalog = [];
 let aiCurrentConfig = {};
 
 function renderAIModelOptions() {
+  const hasNvidia = !!aiCurrentConfig.nvidia_key_configured;
+  const hasGemini = !!aiCurrentConfig.gemini_key_configured;
+
+  const updateProviderSelect = (selId, isImage) => {
+    const sel = $(selId);
+    if (!sel) return;
+    Array.from(sel.options).forEach(opt => {
+      if (opt.value === 'nvidia') {
+        opt.disabled = !hasNvidia;
+        opt.textContent = (isImage ? 'NVIDIA GenAI (FLUX.2 / FLUX 3)' : 'NVIDIA Build / NIM (Free Endpoints & Economia)') + (hasNvidia ? '' : ' [Desativado — Sem API Key]');
+      } else if (opt.value === 'gemini') {
+        opt.disabled = !hasGemini;
+        opt.textContent = (isImage ? 'Google Gemini Image' : 'Google Gemini') + (hasGemini ? '' : ' [Desativado — Sem API Key]');
+      }
+    });
+    if (sel.value === 'nvidia' && !hasNvidia && hasGemini) sel.value = 'gemini';
+    if (sel.value === 'gemini' && !hasGemini && hasNvidia) sel.value = 'nvidia';
+  };
+
+  updateProviderSelect('ai-text-provider', false);
+  updateProviderSelect('ai-image-provider', true);
+
   const textProv = $('ai-text-provider')?.value || 'nvidia';
   const imgProv = $('ai-image-provider')?.value || 'nvidia';
 
   const textModels = aiModelsCatalog.filter(m => m.modality === 'text' && m.provider === textProv);
-  const allTextModels = aiModelsCatalog.filter(m => m.modality === 'text');
   const imgModels = aiModelsCatalog.filter(m => m.modality === 'image' && m.provider === imgProv);
 
   const fillSelect = (elId, list, selectedVal) => {
     const el = $(elId);
     if (!el) return;
-    const opts = list.length ? list : allTextModels;
-    el.innerHTML = opts.map(m => {
-      const badge = m.free_endpoint ? ' [FREE]' : '';
-      return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label || m.id)}${badge}</option>`;
+    const provEnabled = list.length > 0 && list.some(m => m.enabled !== false);
+    el.disabled = !provEnabled;
+    el.innerHTML = list.map(m => {
+      const enabled = m.enabled !== false;
+      const badge = !enabled ? ' [DESATIVADO — Sem API Key]' : (m.free_endpoint ? ' [FREE]' : '');
+      return `<option value="${escapeHtml(m.id)}" ${enabled ? '' : 'disabled'}>${escapeHtml(m.label || m.id)}${badge}</option>`;
     }).join('');
-    if (selectedVal && opts.some(m => m.id === selectedVal)) {
+    if (selectedVal && list.some(m => m.id === selectedVal && m.enabled !== false)) {
       el.value = selectedVal;
-    } else if (opts.length) {
-      el.value = opts[0].id;
+    } else {
+      const firstEnabled = list.find(m => m.enabled !== false) || list[0];
+      if (firstEnabled) el.value = firstEnabled.id;
     }
   };
 
   fillSelect('ai-text-model', textModels, aiCurrentConfig.text_model);
   fillSelect('ai-fast-model', textModels, aiCurrentConfig.fast_model);
   fillSelect('ai-image-model', imgModels, aiCurrentConfig.image_model);
+
+  if ($('btn-clear-nv-key')) $('btn-clear-nv-key').disabled = !hasNvidia;
+  if ($('btn-clear-gm-key')) $('btn-clear-gm-key').disabled = !hasGemini;
 }
+
+async function clearProviderKeyAction(provider) {
+  const label = provider === 'nvidia' ? 'NVIDIA' : 'Gemini';
+  if (!confirm(`Remover a API Key da ${label} e desativar todos os modelos ${label}?`)) return;
+  const payload = {
+    sync_env: $('ai-sync-env')?.checked !== false,
+    ...(provider === 'nvidia' ? { clear_nvidia_key: true } : { clear_gemini_key: true }),
+  };
+  try {
+    const { ok, data } = await apiFetch('/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (ok && data.ok) {
+      showToast(`Chave ${label} removida e modelos ${label} desativados!`, 'success');
+      await loadAIConfig();
+    } else {
+      showToast(data.detail || `Erro ao desativar ${label}`, 'error');
+    }
+  } catch (e) {
+    showToast(`Erro de rede ao desativar ${label}`, 'error');
+  }
+}
+window.clearProviderKeyAction = clearProviderKeyAction;
 
 async function loadAIConfig() {
   try {

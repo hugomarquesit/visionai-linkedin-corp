@@ -193,6 +193,8 @@ class AIConfigPayload(BaseModel):
     fallback_to_gemini: Optional[bool] = None
     nvidia_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
+    clear_nvidia_key: Optional[bool] = False
+    clear_gemini_key: Optional[bool] = False
     sync_env: Optional[bool] = True
 
 class AITestPayload(BaseModel):
@@ -239,7 +241,7 @@ async def health():
 async def get_ai_models(_: bool = Depends(require_auth)):
     return {
         "ok": True,
-        "models": MODEL_CATALOG,
+        "models": ai.gateway.get_catalog_with_status(),
         "config": ai.gateway.get_public_config(),
     }
 

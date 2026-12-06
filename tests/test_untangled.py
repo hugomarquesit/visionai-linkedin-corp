@@ -124,6 +124,31 @@ class TestModelAdaptersAndKeyPersistence(unittest.TestCase):
         self.assertEqual(mask_secret("nvapi-1234567890"), "nvapi-••••••7890")
         self.assertEqual(strip_thinking_tags("<think>x</think>OK"), "OK")
 
+    def test_clearing_gemini_key_disables_all_gemini_models_and_switches_to_nvidia(self):
+        gw = LLMGateway(env_path=self.tmp_env)
+        gw.save_config(
+            {
+                "text_provider": "gemini",
+                "text_model": "gemini-2.5-flash",
+                "image_provider": "gemini",
+                "image_model": "gemini-2.5-flash-image",
+                "nvidia_api_key": "nvapi-activekey12345",
+                "gemini_api_key": "AIzaTempKey123456789",
+            },
+            sync_env=True,
+        )
+        pub = gw.save_config({"clear_gemini_key": True}, sync_env=True)
+        self.assertFalse(pub["gemini_key_configured"])
+        self.assertTrue(pub["nvidia_key_configured"])
+        self.assertEqual(pub["text_provider"], "nvidia")
+        self.assertEqual(pub["image_provider"], "nvidia")
+
+        catalog = gw.get_catalog_with_status()
+        gemini_models = [m for m in catalog if m["provider"] == "gemini"]
+        nvidia_models = [m for m in catalog if m["provider"] == "nvidia"]
+        self.assertTrue(all(m["enabled"] is False for m in gemini_models))
+        self.assertTrue(all(m["enabled"] is True for m in nvidia_models))
+
 
 class TestMediaRendererAndBrandDNA(unittest.TestCase):
     def test_svg_banner_escapes_html_and_wraps_text(self):

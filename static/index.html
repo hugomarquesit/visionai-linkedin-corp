@@ -924,7 +924,10 @@
               <span>NVIDIA_API_KEY (build.nvidia.com)</span>
               <span id="nv-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
             </label>
-            <input type="password" id="ai-nvidia-key" class="input-field" placeholder="nvapi-... (deixe vazio para manter a chave atual)" autocomplete="off" />
+            <div style="display:flex; gap:8px;">
+              <input type="password" id="ai-nvidia-key" class="input-field" placeholder="nvapi-... (deixe vazio para manter a chave atual)" autocomplete="off" style="flex:1;" />
+              <button type="button" class="btn-secondary" id="btn-clear-nv-key" onclick="clearProviderKeyAction('nvidia')" title="Remover chave NVIDIA e desativar seus modelos" style="white-space:nowrap;">Desativar</button>
+            </div>
           </div>
 
           <div class="field-group">
@@ -932,7 +935,10 @@
               <span>GEMINI_API_KEY (Opcional / Fallback &amp; Search Grounding)</span>
               <span id="gm-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
             </label>
-            <input type="password" id="ai-gemini-key" class="input-field" placeholder="AIza... (deixe vazio para manter a chave atual)" autocomplete="off" />
+            <div style="display:flex; gap:8px;">
+              <input type="password" id="ai-gemini-key" class="input-field" placeholder="AIza... (deixe vazio para manter a chave atual)" autocomplete="off" style="flex:1;" />
+              <button type="button" class="btn-secondary" id="btn-clear-gm-key" onclick="clearProviderKeyAction('gemini')" title="Remover chave Gemini e desativar todos os modelos Gemini" style="white-space:nowrap;">Desativar</button>
+            </div>
           </div>
 
           <div class="field-group" style="margin-top:10px;">
@@ -961,6 +967,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=436"></script>
+<script src="/static/app.js?v=437"></script>
 </body>
 </html>
