@@ -47,20 +47,6 @@ function formatDate(ms) {
   return d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' });
 }
 
-// Simple markdown-to-HTML
-function mdToHtml(text) {
-  if (!text) return '';
-  return text
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>')
-    .replace(/\n\n/g, '</p><p>')
-    .replace(/^(?!<[hul])(.+)$/gm, (m, g) => g ? `<p>${g}</p>` : '');
-}
-
 function escapeHtml(str) {
   if (!str) return '';
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -379,13 +365,11 @@ async function generateCarouselPdfAction() {
     if (ok && data.pdf_base64) {
       currentCarouselPdfB64 = data.pdf_base64;
       currentCarouselTitle = data.title || topic;
-      currentCarouselPostText = data.post_text || `✦ ${currentCarouselTitle}\n\nNo ambiente B2B, inovação em ${topic} exige decisões baseadas em ROI e eficiência medida. Sintetizamos a estratégia executiva em slides.\n\n👉 Confira a análise prática no carrossel e compartilhe sua visão nos comentários!`;
-      currentCarouselSlides = data.slides_previews || [];
+      currentCarouselPostText = data.caption || data.post_text || `✦ ${currentCarouselTitle}\n\nConfira a análise prática no carrossel e compartilhe sua visão nos comentários!`;
+      currentCarouselSlides = data.slides_preview || data.slides_previews || [];
       currentCarouselSlideIdx = 0;
-      
+
       const pdfDataUrl = `data:application/pdf;base64,${data.pdf_base64}`;
-      currentGeneratedImageBase64 = data.pdf_base64;
-      currentGeneratedImageMime = 'application/pdf';
 
       if (publishNowBtn) {
         publishNowBtn.classList.remove('hidden');
@@ -393,14 +377,15 @@ async function generateCarouselPdfAction() {
       }
 
       if (previewArea) {
+        const slideMime = (s) => (s && s.startsWith('PHN2Z')) ? 'image/svg+xml' : 'image/png';
         let thumbsHtml = '';
         if (currentCarouselSlides.length) {
           thumbsHtml = currentCarouselSlides.map((s, i) => `
-            <img id="carousel-thumb-${i}" src="data:image/svg+xml;base64,${s}" onclick="selectCarouselSlide(${i})" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid ${i===0?'#9EFF00':'rgba(255,255,255,0.2)'};cursor:pointer;opacity:${i===0?'1':'0.5'};transition:all 0.2s ease;"/>
+            <img id="carousel-thumb-${i}" src="data:${slideMime(s)};base64,${s}" onclick="selectCarouselSlide(${i})" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid ${i===0?'#9EFF00':'rgba(255,255,255,0.2)'};cursor:pointer;opacity:${i===0?'1':'0.5'};transition:all 0.2s ease;"/>
           `).join('');
         }
 
-        const firstSlideSrc = currentCarouselSlides.length ? `data:image/svg+xml;base64,${currentCarouselSlides[0]}` : pdfDataUrl;
+        const firstSlideSrc = currentCarouselSlides.length ? `data:${slideMime(currentCarouselSlides[0])};base64,${currentCarouselSlides[0]}` : pdfDataUrl;
 
         previewArea.innerHTML = `
           <div class="card mb-3" style="text-align:center;background:#0d1527;border:1px solid rgba(158,255,0,0.3);border-radius:16px;padding:20px;">
@@ -714,6 +699,7 @@ function switchTab(tab) {
   if (tab === 'profile') loadProfile();
   if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); }
   if (tab === 'studio') loadAutoTopics();
+  if (tab === 'ai-settings') loadAIConfig();
 }
 
 function switchStudio(panel) {
@@ -1165,12 +1151,16 @@ async function autoGenerate1Click() {
   }
 }
 
+let cachedDraftsById = {};
+
 async function loadDrafts() {
   const draftsContainer = $('drafts-list');
   if (!draftsContainer) return;
 
   const { ok, data } = await apiFetch('/api/posts/drafts');
   if (ok && Array.isArray(data) && data.length > 0) {
+    cachedDraftsById = {};
+    data.forEach(d => { cachedDraftsById[d.id] = d; });
     draftsContainer.innerHTML = data.map(d => `
       <div class="draft-card">
         <div class="draft-header">
@@ -1179,8 +1169,8 @@ async function loadDrafts() {
         </div>
         <div class="draft-snippet">${escapeHtml(d.post_text ? d.post_text.substring(0, 140) + '...' : '')}</div>
         <div class="draft-actions">
-          <button class="btn-mini primary" onclick="useDraftText('${escapeHtml(d.post_text).replace(/'/g, "\\'")}')">Usar no Post</button>
-          <button class="btn-mini danger" onclick="deleteDraftItem(${d.id})">Excluir</button>
+          <button class="btn-mini primary" onclick="useDraftById(${Number(d.id)})">Usar no Post</button>
+          <button class="btn-mini danger" onclick="deleteDraftItem(${Number(d.id)})">Excluir</button>
         </div>
       </div>
     `).join('');
@@ -1198,17 +1188,14 @@ async function deleteDraftItem(id) {
   }
 }
 
-function useDraftText(text) {
-  $('post-text').value = text;
+function useDraftById(id) {
+  const draft = cachedDraftsById[id];
+  if (!draft) return;
+  $('post-text').value = draft.post_text || '';
   switchTab('posts');
   showToast('Rascunho carregado no editor!', 'success');
 }
-
-// Helper to escape HTML characters
-function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+window.useDraftById = useDraftById;
 
 // ═══════════════════════════════════════════════════════ GEMINI STUDIO
 
@@ -1404,7 +1391,7 @@ function openScheduleModal() {
     return;
   }
 
-  switchStudio('calendar');
+  switchTab('calendar');
   if ($('sched-topic')) $('sched-topic').value = topic;
   if ($('sched-text')) $('sched-text').value = text;
   
@@ -1708,7 +1695,6 @@ async function init() {
   addEv('auto-generate-1click-btn', 'click', autoGenerate1Click);
   addEv('copy-gen-btn', 'click', copyGeneratedPost);
   addEv('send-to-posts-btn', 'click', sendToPostsTab);
-  addEv('publish-direct-btn', 'click', publishGeneratedPostDirectly);
   addEv('review-post-btn', 'click', reviewPost);
   addEv('generate-strategy-btn', 'click', generateStrategy);
   addEv('generate-hashtags-btn', 'click', generateHashtags);
@@ -1776,17 +1762,12 @@ async function init() {
   }
   addEv('regenerate-media-btn', 'click', regenerateMediaFromText);
 
-  // Load auto topics, web trends, drafts & Brand DNA settings on start if authed
   if (authed) {
     loadAutoTopics();
     loadDrafts();
     loadScheduledPosts();
     loadBrandDNASettings();
   }
-
-  // Studio — Strategy & Hashtags
-  addEv('generate-strategy-btn', 'click', generateStrategy);
-  addEv('generate-hashtags-btn', 'click', generateHashtags);
 }
 
 async function loadBrandDNASettings() {
@@ -1844,3 +1825,165 @@ async function saveBrandDNAAction() {
 
 window.loadBrandDNASettings = loadBrandDNASettings;
 window.saveBrandDNAAction = saveBrandDNAAction;
+
+// ═══════════════════════════════════════════════════════ IA, MODELOS & API KEYS
+let aiModelsCatalog = [];
+let aiCurrentConfig = {};
+
+function renderAIModelOptions() {
+  const textProv = $('ai-text-provider')?.value || 'nvidia';
+  const imgProv = $('ai-image-provider')?.value || 'nvidia';
+
+  const textModels = aiModelsCatalog.filter(m => m.modality === 'text' && m.provider === textProv);
+  const allTextModels = aiModelsCatalog.filter(m => m.modality === 'text');
+  const imgModels = aiModelsCatalog.filter(m => m.modality === 'image' && m.provider === imgProv);
+
+  const fillSelect = (elId, list, selectedVal) => {
+    const el = $(elId);
+    if (!el) return;
+    const opts = list.length ? list : allTextModels;
+    el.innerHTML = opts.map(m => {
+      const badge = m.free_endpoint ? ' [FREE]' : '';
+      return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label || m.id)}${badge}</option>`;
+    }).join('');
+    if (selectedVal && opts.some(m => m.id === selectedVal)) {
+      el.value = selectedVal;
+    } else if (opts.length) {
+      el.value = opts[0].id;
+    }
+  };
+
+  fillSelect('ai-text-model', textModels, aiCurrentConfig.text_model);
+  fillSelect('ai-fast-model', textModels, aiCurrentConfig.fast_model);
+  fillSelect('ai-image-model', imgModels, aiCurrentConfig.image_model);
+}
+
+async function loadAIConfig() {
+  try {
+    const { ok, data } = await apiFetch('/api/ai/models');
+    if (!ok || !data.ok) {
+      showToast('Erro ao carregar catálogo de modelos de IA', 'error');
+      return;
+    }
+    aiModelsCatalog = data.models || [];
+    aiCurrentConfig = data.config || {};
+
+    if ($('ai-text-provider')) $('ai-text-provider').value = aiCurrentConfig.text_provider || 'nvidia';
+    if ($('ai-image-provider')) $('ai-image-provider').value = aiCurrentConfig.image_provider || 'nvidia';
+    if ($('ai-reasoning-effort')) $('ai-reasoning-effort').value = aiCurrentConfig.reasoning_effort || 'medium';
+    if ($('ai-enable-thinking')) $('ai-enable-thinking').checked = !!aiCurrentConfig.enable_thinking;
+    if ($('ai-fallback-gemini')) $('ai-fallback-gemini').checked = aiCurrentConfig.fallback_to_gemini !== false;
+
+    renderAIModelOptions();
+
+    const nvStatus = $('nv-key-status');
+    if (nvStatus) {
+      if (aiCurrentConfig.nvidia_key_configured) {
+        nvStatus.textContent = `✅ Configurada (${aiCurrentConfig.nvidia_key_masked})`;
+        nvStatus.style.color = '#9EFF00';
+      } else {
+        nvStatus.textContent = '⚠️ Não configurada';
+        nvStatus.style.color = '#f59e0b';
+      }
+    }
+
+    const gmStatus = $('gm-key-status');
+    if (gmStatus) {
+      if (aiCurrentConfig.gemini_key_configured) {
+        gmStatus.textContent = `✅ Configurada (${aiCurrentConfig.gemini_key_masked})`;
+        gmStatus.style.color = '#9EFF00';
+      } else {
+        gmStatus.textContent = '⚠️ Não configurada';
+        gmStatus.style.color = '#f59e0b';
+      }
+    }
+
+    if ($('ai-last-provider')) $('ai-last-provider').textContent = (aiCurrentConfig.last_used_provider || '—').toUpperCase();
+    if ($('ai-last-model')) $('ai-last-model').textContent = aiCurrentConfig.last_used_model || '—';
+  } catch (e) {
+    showToast('Erro de rede ao carregar configurações de IA', 'error');
+  }
+}
+
+async function saveAIConfigAction() {
+  const payload = {
+    text_provider: $('ai-text-provider')?.value || 'nvidia',
+    text_model: $('ai-text-model')?.value || '',
+    fast_model: $('ai-fast-model')?.value || '',
+    image_provider: $('ai-image-provider')?.value || 'nvidia',
+    image_model: $('ai-image-model')?.value || '',
+    reasoning_effort: $('ai-reasoning-effort')?.value || 'medium',
+    enable_thinking: $('ai-enable-thinking')?.checked || false,
+    fallback_to_gemini: $('ai-fallback-gemini')?.checked !== false,
+    sync_env: $('ai-sync-env')?.checked !== false,
+  };
+
+  const nvInput = $('ai-nvidia-key')?.value.trim();
+  const gmInput = $('ai-gemini-key')?.value.trim();
+  if (nvInput) payload.nvidia_api_key = nvInput;
+  if (gmInput) payload.gemini_api_key = gmInput;
+
+  try {
+    const { ok, data } = await apiFetch('/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (ok && data.ok) {
+      if ($('ai-nvidia-key')) $('ai-nvidia-key').value = '';
+      if ($('ai-gemini-key')) $('ai-gemini-key').value = '';
+      showToast(data.message || 'Modelos e API Keys atualizados com sucesso!', 'success');
+      await loadAIConfig();
+    } else {
+      showToast(data.detail || 'Erro ao salvar configuração de IA', 'error');
+    }
+  } catch (e) {
+    showToast('Erro de rede ao salvar configuração de IA', 'error');
+  }
+}
+
+async function testAIModelAction(kind = 'text') {
+  const resultEl = $('ai-test-result');
+  const modelId = kind === 'image' ? $('ai-image-model')?.value : $('ai-text-model')?.value;
+  const provider = kind === 'image' ? $('ai-image-provider')?.value : $('ai-text-provider')?.value;
+  const keyOverride = provider === 'nvidia' ? $('ai-nvidia-key')?.value.trim() : $('ai-gemini-key')?.value.trim();
+
+  if (!modelId) {
+    showToast('Selecione um modelo para testar', 'warning');
+    return;
+  }
+
+  if (resultEl) {
+    resultEl.style.color = '#00E5FF';
+    resultEl.textContent = `⏳ Testando ${modelId}...`;
+  }
+
+  try {
+    const { ok, data } = await apiFetch('/api/ai/test', {
+      method: 'POST',
+      body: JSON.stringify({ model_id: modelId, api_key: keyOverride || null }),
+    });
+    if (ok && data.ok) {
+      if (resultEl) {
+        resultEl.style.color = '#9EFF00';
+        resultEl.textContent = `✅ ${data.model} respondeu em ${data.latency_ms}ms — ${data.preview}`;
+      }
+      showToast(`Modelo ${data.model} validado (${data.latency_ms}ms)!`, 'success');
+    } else {
+      if (resultEl) {
+        resultEl.style.color = '#f87171';
+        resultEl.textContent = `❌ Falha em ${modelId}: ${data.error || data.detail || 'Erro desconhecido'}`;
+      }
+      showToast('Falha no teste do modelo', 'error');
+    }
+  } catch (e) {
+    if (resultEl) {
+      resultEl.style.color = '#f87171';
+      resultEl.textContent = `❌ Erro de rede ao testar ${modelId}`;
+    }
+  }
+}
+
+window.loadAIConfig = loadAIConfig;
+window.renderAIModelOptions = renderAIModelOptions;
+window.saveAIConfigAction = saveAIConfigAction;
+window.testAIModelAction = testAIModelAction;

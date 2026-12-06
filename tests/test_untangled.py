@@ -1,0 +1,146 @@
+"""
+Behavioral regression tests for the untangled LinkDin codebase.
+Uses isolated temporary SQLite databases and mocked HTTP — no network calls,
+no mutation of live databases or .env files.
+"""
+
+import base64
+import os
+import sys
+import tempfile
+import unittest
+
+CORP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(CORP_DIR)
+if CORP_DIR not in sys.path:
+    sys.path.insert(0, CORP_DIR)
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+import database
+from llm_gateway import (
+    LLMGateway,
+    MODEL_CATALOG,
+    mask_secret,
+    parse_llm_json,
+    resolve_model_spec,
+    strip_thinking_tags,
+    update_env_file,
+)
+from media_renderer import generate_svg_banner, wrap_svg_tspans
+
+
+class TestLLMJsonParser(unittest.TestCase):
+    def test_parses_fenced_json_with_thinking_and_trailing_comma(self):
+        raw = '<think>plan step</think>\n```json\n{"content": "Post true value", "score": 92,}\n```'
+        parsed = parse_llm_json(raw, expect="object")
+        self.assertEqual(parsed, {"content": "Post true value", "score": 92})
+
+    def test_preserves_boolean_words_inside_strings(self):
+        raw = '{"text": "Keep true, false, and null inside copy intact"}'
+        parsed = parse_llm_json(raw, expect="object")
+        self.assertEqual(parsed["text"], "Keep true, false, and null inside copy intact")
+
+    def test_recovers_truncated_array(self):
+        raw = 'Here is the list:\n[{"id": 1, "title": "A"}, {"id": 2, "title": "B"}'
+        parsed = parse_llm_json(raw, expect="array")
+        self.assertIsInstance(parsed, list)
+        self.assertEqual(len(parsed), 2)
+
+    def test_rejects_wrong_expected_container(self):
+        self.assertIsNone(parse_llm_json('{"a": 1}', expect="array"))
+        self.assertIsNone(parse_llm_json('[1, 2]', expect="object"))
+
+
+class TestModelAdaptersAndKeyPersistence(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_env = os.path.join(self._tmp.name, ".env")
+        self.tmp_db = os.path.join(self._tmp.name, "test.db")
+        with open(self.tmp_env, "w", encoding="utf-8") as f:
+            f.write("# preserve comment\nKEEP_ME=unchanged\nNVIDIA_API_KEY=old_val\n")
+
+        self._orig_engine = database.engine
+        self._orig_session = database.SessionLocal
+        test_engine = create_engine(f"sqlite:///{self.tmp_db}", connect_args={"check_same_thread": False})
+        database.engine = test_engine
+        database.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+        database.Base.metadata.create_all(bind=test_engine)
+
+    def tearDown(self):
+        database.engine = self._orig_engine
+        database.SessionLocal = self._orig_session
+        self._tmp.cleanup()
+
+    def test_adapters_adapt_payload_per_model_family(self):
+        gw = LLMGateway(env_path=self.tmp_env)
+        gw.config["enable_thinking"] = True
+        gw.config["reasoning_effort"] = "high"
+
+        nemotron = gw._build_nvidia_chat_payload("nvidia/nemotron-3.5-lightning-30b-a3b", "hi", 0.7, 512, json_mode=False)
+        self.assertEqual(nemotron["chat_template_kwargs"], {"enable_thinking": True})
+        self.assertEqual(nemotron["reasoning_budget"], 4096)
+        self.assertNotIn("reasoning_effort", nemotron)
+
+        nemotron_json = gw._build_nvidia_chat_payload("nvidia/nemotron-3.5-super-vl-120b-a12b", "hi", 0.7, 512, json_mode=True)
+        self.assertEqual(nemotron_json["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(nemotron_json["response_format"], {"type": "json_object"})
+
+        mistral = gw._build_nvidia_chat_payload("mistralai/mistral-large-4-1t-a52b", "hi", 0.7, 512, json_mode=False)
+        self.assertEqual(mistral["reasoning_effort"], "high")
+        self.assertNotIn("chat_template_kwargs", mistral)
+
+        glm = gw._build_nvidia_chat_payload("z-ai/glm-5.3-flash", "hi", 0.7, 512, json_mode=False)
+        self.assertNotIn("reasoning_effort", glm)
+        self.assertNotIn("chat_template_kwargs", glm)
+
+    def test_custom_and_image_model_resolution(self):
+        self.assertEqual(resolve_model_spec("black-forest-labs/flux.2-klein-4b")["default_steps"], 4)
+        self.assertEqual(resolve_model_spec("black-forest-labs/flux-3-image-klein")["default_steps"], 50)
+        self.assertEqual(resolve_model_spec("nvidia/nemotron-future-v9")["reasoning_style"], "nemotron_thinking")
+        self.assertGreaterEqual(len(MODEL_CATALOG), 20)
+
+    def test_save_config_persists_db_env_and_masks_secrets(self):
+        gw = LLMGateway(env_path=self.tmp_env)
+        pub = gw.save_config(
+            {
+                "text_provider": "nvidia",
+                "text_model": "mistralai/mistral-large-4-1t-a52b",
+                "nvidia_api_key": "nvapi-secret12345678\nINJECT=evil",
+            },
+            sync_env=True,
+        )
+        self.assertNotIn("nvidia_api_key", pub)
+        self.assertTrue(pub["nvidia_key_configured"])
+        self.assertIn("••••", pub["nvidia_key_masked"])
+
+        with open(self.tmp_env, encoding="utf-8") as f:
+            env_content = f.read()
+        self.assertIn("KEEP_ME=unchanged", env_content)
+        self.assertNotIn("\nINJECT=evil", env_content)
+        self.assertEqual(mask_secret("nvapi-1234567890"), "nvapi-••••••7890")
+        self.assertEqual(strip_thinking_tags("<think>x</think>OK"), "OK")
+
+
+class TestMediaRendererAndBrandDNA(unittest.TestCase):
+    def test_svg_banner_escapes_html_and_wraps_text(self):
+        b64 = generate_svg_banner("AI & ROI <2026> para C-Levels", database.DEFAULT_BRAND_DNA)
+        svg = base64.b64decode(b64).decode("utf-8")
+        self.assertIn("<svg", svg)
+        self.assertIn("AI &amp; ROI &lt;2026&gt;", svg)
+        tspans = wrap_svg_tspans("one two three four five six", max_chars=10, x=50, dy=20, max_lines=2)
+        self.assertEqual(tspans.count("<tspan"), 2)
+
+
+class TestRootTrendEngine(unittest.TestCase):
+    def test_empty_themes_returns_empty_list(self):
+        from trend_engine import TrendEngine
+        self.assertEqual(TrendEngine().get_latest_trends([]), [])
+        self.assertEqual(TrendEngine().get_latest_trends(None), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

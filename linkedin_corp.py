@@ -271,8 +271,29 @@ class LinkedInCorporate:
             r2 = requests.put(upload_url, headers=put_headers, data=video_bytes, timeout=60)
             if r2.status_code not in [200, 201, 204]:
                 return {"ok": False, "error": f"Video PUT failed: {r2.status_code} {r2.text}"}
+            etag = (r2.headers.get("ETag") or r2.headers.get("etag") or "").strip('"')
         except Exception as e:
             return {"ok": False, "error": f"Video PUT exception: {e}"}
+
+        # Step 3: Finalize upload (required by LinkedIn REST Videos API)
+        try:
+            finalize_payload = {
+                "finalizeUploadRequest": {
+                    "video": video_urn,
+                    "uploadToken": "",
+                    "uploadedPartIds": [etag] if etag else [],
+                }
+            }
+            r3 = requests.post(
+                f"{LI_BASE}/rest/videos?action=finalizeUpload",
+                headers=init_headers,
+                json=finalize_payload,
+                timeout=15,
+            )
+            if r3.status_code not in [200, 201, 204]:
+                return {"ok": False, "error": f"Video finalizeUpload failed: {r3.status_code} {r3.text}"}
+        except Exception as e:
+            return {"ok": False, "error": f"Video finalizeUpload exception: {e}"}
 
         return {"ok": True, "video_urn": video_urn}
 
@@ -437,10 +458,9 @@ class LinkedInCorporate:
 
     # ─── r_1st_connections_size ───────────────────────────────────────────────
     def get_network_size(self) -> dict:
-        """Tamanho da rede pessoal do utilizador autenticado."""
         return self._get(
             f"/v2/networkSizes/{self.person_urn}",
-            params={"edgeType": "CompanyFollowedByMember"},
+            params={"edgeType": "FIRST_DEGREE_CONNECTIONS"},
         )
 
     # ─── r_member_profileAnalytics ────────────────────────────────────────────

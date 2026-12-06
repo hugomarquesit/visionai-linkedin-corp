@@ -1,15 +1,60 @@
+from contextlib import contextmanager
 from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, Boolean
 from sqlalchemy.orm import declarative_base, sessionmaker
 import datetime
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Use a SQLite database file in the corporate directory
 DB_PATH = os.path.join(BASE_DIR, "visionai_corp_v2.db")
 
 engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False, "timeout": 30})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+DEFAULT_BRAND_DNA = {
+    "company_name": "VisionAI",
+    "website_url": "https://visionai.com.br",
+    "industry": "Inteligência Artificial Corporativa, Visão Computacional & EdTech AI",
+    "target_audience": "C-Levels, Diretores de Tecnologia (CTO/CIO), Heads de Operações e Gestores Industriais",
+    "tone_of_voice": "Visionário, Técnico, Pragmático e Orientado a ROI Corporativo",
+    "core_services": (
+        "1. IA Multimodal & Atendimento — Análise simultânea de áudio, vídeo e imagem (95% precisão), assistentes de voz com memória de contexto.\n"
+        "2. Visão Computacional & Edge AI — Análise local em câmeras já instaladas sem nuvem, fiscalização de EPIs, rastreamento logístico e mapas de calor.\n"
+        "3. Realidade Mista & EdTech — Treinamentos em Meta Quest 3, simulação de cenários de risco e acessibilidade.\n"
+        "4. Visão Agro-Industrial — Monitoramento de lavouras com drones (+15% produtividade), detecção precoce de pragas e manutenção preditiva offline.\n"
+        "5. Geração de Conteúdo & Mídia IA — Produção automatizada de vídeos e apresentações comerciais (3 semanas → 2 dias).\n"
+        "6. Governança Corporativa & Intelligence — Portais B2B, inteligência competitiva e guardrails LGPD."
+    ),
+    "differentials": (
+        "Edge AI sem dependência de nuvem, integração com câmeras já instaladas, "
+        "IA multimodal (áudio/vídeo/documentos), +15% produtividade agro, 95% precisão em atendimento."
+    ),
+    "content_pillars": "Casos de ROI B2B, Liderança de Pensamento, Desmistificação Técnica, Edge AI e EdTech AI.",
+}
+
+
+@contextmanager
+def db_session():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def get_brand_dna_dict() -> dict:
+    """Single source of truth for BrandDNA with fallback to DEFAULT_BRAND_DNA."""
+    try:
+        with db_session() as db:
+            dna = db.query(BrandDNA).first()
+            if dna:
+                return {
+                    key: getattr(dna, key) or default_val
+                    for key, default_val in DEFAULT_BRAND_DNA.items()
+                }
+    except Exception as e:
+        print(f"Aviso ao carregar BrandDNA do DB: {e}")
+    return dict(DEFAULT_BRAND_DNA)
 
 class ScrapedKnowledge(Base):
     __tablename__ = "scraped_knowledge"
@@ -80,6 +125,22 @@ class WebTrendItem(Base):
     source_url = Column(String, nullable=True)
     used = Column(Boolean, default=False, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+class AIConfig(Base):
+    __tablename__ = "ai_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    text_provider = Column(String, default="nvidia")  # "nvidia" | "gemini"
+    text_model = Column(String, default="mistralai/mistral-large-4-1t-a52b")
+    fast_model = Column(String, default="nvidia/nemotron-3.5-lightning-30b-a3b")
+    image_provider = Column(String, default="nvidia")  # "nvidia" | "gemini"
+    image_model = Column(String, default="black-forest-labs/flux.2-klein-4b")
+    enable_thinking = Column(Boolean, default=False)
+    reasoning_effort = Column(String, default="medium")  # "low" | "medium" | "high"
+    fallback_to_gemini = Column(Boolean, default=True)
+    nvidia_api_key = Column(Text, default="")
+    gemini_api_key = Column(Text, default="")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 def init_db():
     try:

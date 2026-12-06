@@ -20,7 +20,8 @@ from dotenv import load_dotenv
 
 from linkedin_corp import LinkedInCorporate
 from gemini_studio import GeminiStudio
-from database import init_db, SessionLocal, PostDraft, BrandDNA
+from llm_gateway import MODEL_CATALOG
+from database import init_db, db_session, get_brand_dna_dict, PostDraft, BrandDNA, ScheduledPost
 
 init_db()
 
@@ -67,8 +68,12 @@ async def add_security_headers_and_rate_limit(request: Request, call_next):
         client_ip = forwarded_for.split(",")[0].strip()
         
     now_ts = int(time.time())
-    ip_history = RATE_LIMIT_CACHE.setdefault(client_ip, [])
-    ip_history = [ts for ts in ip_history if now_ts - ts < 60]
+    if len(RATE_LIMIT_CACHE) > 2000:
+        expired = [ip for ip, hist in RATE_LIMIT_CACHE.items() if not hist or now_ts - hist[-1] >= 60]
+        for ip in expired:
+            del RATE_LIMIT_CACHE[ip]
+
+    ip_history = [ts for ts in RATE_LIMIT_CACHE.get(client_ip, []) if now_ts - ts < 60]
     
     if len(ip_history) > 120:
         return JSONResponse(
@@ -125,6 +130,11 @@ class PostPayload(BaseModel):
 class RegenerateMediaPayload(BaseModel):
     revised_text: str
     media_type: Optional[str] = "image"
+    overlay_style: Optional[str] = "photo_pure"
+    art_style: Optional[str] = "auto"
+    topic: Optional[str] = ""
+    tone: Optional[str] = "visionario"
+    content_objective: Optional[str] = "corporativo_sales"
 
 class BrandDNAPayload(BaseModel):
     company_name: Optional[str] = "VisionAI"
@@ -172,6 +182,23 @@ class MarkTrendUsedPayload(BaseModel):
     trend_id: Optional[int] = None
     topic: Optional[str] = None
 
+class AIConfigPayload(BaseModel):
+    text_provider: Optional[str] = None
+    text_model: Optional[str] = None
+    fast_model: Optional[str] = None
+    image_provider: Optional[str] = None
+    image_model: Optional[str] = None
+    enable_thinking: Optional[bool] = None
+    reasoning_effort: Optional[str] = None
+    fallback_to_gemini: Optional[bool] = None
+    nvidia_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+    sync_env: Optional[bool] = True
+
+class AITestPayload(BaseModel):
+    model_id: str
+    api_key: Optional[str] = None
+
 # ── Auth routes ─────────────────────────────────────────────────────────────
 @app.post("/api/auth/login")
 async def login(payload: LoginPayload, request: Request):
@@ -192,14 +219,52 @@ async def auth_status(request: Request):
 # ── Health ──────────────────────────────────────────────────────────────────
 @app.get("/api/health")
 async def health():
+    pub_cfg = ai.gateway.get_public_config()
     return {
         "status": "ok",
         "service": "VisionAI Corporate LinkedIn Manager",
         "org_id": li.org_id,
         "org_urn": li.org_urn,
         "gemini_model": ai.model,
+        "ai_provider": pub_cfg.get("text_provider"),
+        "text_model": pub_cfg.get("text_model"),
+        "image_model": pub_cfg.get("image_model"),
+        "nvidia_key_configured": pub_cfg.get("nvidia_key_configured"),
+        "gemini_key_configured": pub_cfg.get("gemini_key_configured"),
         "timestamp": datetime.utcnow().isoformat(),
     }
+
+# ── AI Gateway & API Keys Management ────────────────────────────────────────
+@app.get("/api/ai/models")
+async def get_ai_models(_: bool = Depends(require_auth)):
+    return {
+        "ok": True,
+        "models": MODEL_CATALOG,
+        "config": ai.gateway.get_public_config(),
+    }
+
+@app.get("/api/ai/config")
+async def get_ai_config(_: bool = Depends(require_auth)):
+    return {
+        "ok": True,
+        "config": ai.gateway.get_public_config(),
+    }
+
+@app.post("/api/ai/config")
+async def update_ai_config(payload: AIConfigPayload, _: bool = Depends(require_auth)):
+    updates = payload.model_dump(exclude_none=True)
+    sync_env = bool(updates.pop("sync_env", True))
+    saved = ai.gateway.save_config(updates, sync_env=sync_env)
+    ai.reload_gateway()
+    return {
+        "ok": True,
+        "message": "Configuração de IA e API Keys atualizadas em tempo real (DB + .env)!",
+        "config": saved,
+    }
+
+@app.post("/api/ai/test")
+async def test_ai_model(payload: AITestPayload, _: bool = Depends(require_auth)):
+    return ai.gateway.test_model(payload.model_id, api_key_override=payload.api_key)
 
 # ── Dashboard ───────────────────────────────────────────────────────────────
 @app.get("/api/dashboard")
@@ -286,92 +351,36 @@ async def delete_post(payload: DeletePostPayload, _: bool = Depends(require_auth
     result = li.delete_org_post(payload.post_urn)
     return result
 
-# ── Brand DNA & Intelligence ───────────────────────────────────────────────
-@app.get("/api/brand/dna")
-async def get_brand_dna(_: bool = Depends(require_auth)):
-    db = SessionLocal()
-    try:
-        dna = db.query(BrandDNA).first()
-        if not dna:
-            dna = BrandDNA(
-                company_name="VisionAI",
-                website_url="https://visionai.com.br",
-                industry="Inteligência Artificial & Computação de Borda",
-                target_audience="C-Levels, Diretores de TI, Heads de Operações e Gestores Industriais",
-                tone_of_voice="Visionário, Técnico, Pragmático e Orientado a ROI",
-                core_services="Visão Computacional na Borda, IA Multimodal, Realidade Mista em Meta Quest 3, Visão Agro-Industrial, Geração de Conteúdo AI, Governança",
-                differentials="Edge AI sem dependência de nuvem, câmeras já instaladas, 95% precisão em atendimento, +15% produtividade agro",
-                content_pillars="Casos de ROI, Liderança de Pensamento, Desmistificação Técnica, Automação Operacional"
-            )
-            db.add(dna)
-            db.commit()
-            db.refresh(dna)
-        return {
-            "ok": True,
-            "dna": {
-                "company_name": dna.company_name,
-                "website_url": dna.website_url,
-                "industry": dna.industry,
-                "target_audience": dna.target_audience,
-                "tone_of_voice": dna.tone_of_voice,
-                "core_services": dna.core_services,
-                "differentials": dna.differentials,
-                "content_pillars": dna.content_pillars,
-            }
-        }
-    finally:
-        db.close()
-
 @app.get("/api/brand/dna")
 @app.get("/api/brand-dna")
 async def get_brand_dna(_: bool = Depends(require_auth)):
-    db = SessionLocal()
-    try:
-        dna = db.query(BrandDNA).first()
-        if not dna:
-            dna = BrandDNA()
-            db.add(dna)
-            db.commit()
-            db.refresh(dna)
-        return {
-            "ok": True,
-            "company_name": dna.company_name or "VisionAI",
-            "website_url": dna.website_url or "https://visionai.com.br",
-            "industry": dna.industry or "Inteligência Artificial & Computação de Borda",
-            "target_audience": dna.target_audience or "C-Levels, Diretores de TI, Heads de Operações",
-            "tone_of_voice": dna.tone_of_voice or "Visionário, Técnico, Pragmático e Orientado a ROI",
-            "core_services": dna.core_services or "",
-            "differentials": dna.differentials or "",
-            "content_pillars": dna.content_pillars or ""
-        }
-    finally:
-        db.close()
+    dna = get_brand_dna_dict()
+    return {"ok": True, "dna": dna, **dna}
 
 @app.post("/api/brand/dna")
 @app.post("/api/brand-dna")
 async def update_brand_dna(payload: BrandDNAPayload, _: bool = Depends(require_auth)):
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         dna = db.query(BrandDNA).first()
         if not dna:
             dna = BrandDNA()
             db.add(dna)
-        if payload.company_name is not None: dna.company_name = payload.company_name
-        if payload.website_url is not None: dna.website_url = payload.website_url
-        if payload.industry is not None: dna.industry = payload.industry
-        if payload.target_audience is not None: dna.target_audience = payload.target_audience
-        if payload.tone_of_voice is not None: dna.tone_of_voice = payload.tone_of_voice
-        if payload.core_services is not None: dna.core_services = payload.core_services
-        if payload.differentials is not None: dna.differentials = payload.differentials
-        if payload.content_pillars is not None: dna.content_pillars = payload.content_pillars
+        for field, value in payload.model_dump(exclude_none=True).items():
+            setattr(dna, field, value)
         db.commit()
-        return {"ok": True, "message": "Brand DNA atualizado e persistido com sucesso no banco de dados"}
-    finally:
-        db.close()
+    return {"ok": True, "message": "Brand DNA atualizado e persistido com sucesso no banco de dados"}
 
 @app.post("/api/gemini/regenerate-media")
 async def regenerate_media(payload: RegenerateMediaPayload, _: bool = Depends(require_auth)):
-    result = ai.regenerate_media_from_revised_text(payload.revised_text, payload.media_type or "image")
+    result = ai.regenerate_media_from_revised_text(
+        revised_text=payload.revised_text,
+        media_type=payload.media_type or "image",
+        overlay_style=payload.overlay_style or "photo_pure",
+        art_style=payload.art_style or "auto",
+        topic=payload.topic or "",
+        tone=payload.tone or "visionario",
+        content_objective=payload.content_objective or "corporativo_sales",
+    )
     return {"ok": True, **result}
 
 @app.post("/api/media/upload")
@@ -399,9 +408,7 @@ async def gemini_auto_topics(category: Optional[str] = None, refresh: bool = Fal
 
 @app.get("/api/posts/drafts")
 async def get_post_drafts(_: bool = Depends(require_auth)):
-    """Retorna os rascunhos de posts salvos no banco de dados."""
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         drafts = db.query(PostDraft).order_by(PostDraft.created_at.desc()).limit(20).all()
         return [
             {
@@ -417,22 +424,16 @@ async def get_post_drafts(_: bool = Depends(require_auth)):
             }
             for d in drafts
         ]
-    finally:
-        db.close()
 
 @app.delete("/api/posts/drafts/{draft_id}")
 async def delete_post_draft(draft_id: int, _: bool = Depends(require_auth)):
-    """Remove um rascunho de post do banco."""
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         draft = db.query(PostDraft).filter_by(id=draft_id).first()
         if not draft:
             raise HTTPException(status_code=404, detail="Rascunho não encontrado")
         db.delete(draft)
         db.commit()
         return {"ok": True, "message": "Rascunho excluído com sucesso"}
-    finally:
-        db.close()
 
 @app.post("/api/gemini/generate-post")
 async def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(require_auth)):
@@ -443,35 +444,30 @@ async def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(r
         media_type=payload.media_type or "image",
         voice_mode=payload.voice_mode or "corporate",
         content_objective=payload.content_objective or "corporativo_sales",
-        web_research=payload.web_research if payload.web_research is not None else True,
+        web_research=payload.web_research if payload.web_research is not None else False,
         overlay_style=payload.overlay_style or "photo_pure",
         art_style=payload.art_style or "auto",
         source_url=payload.source_url or ""
     )
-    
-    # Save the generated post to the database
-    db = SessionLocal()
+
     try:
-        draft = PostDraft(
-            topic=payload.topic,
-            format_type=payload.format_type,
-            tone=payload.tone,
-            post_text=result.get("content", ""),
-            image_prompt=result.get("image_prompt", ""),
-            image_base64=result.get("image_base64", ""),
-            model=result.get("model", "")
-        )
-        db.add(draft)
-        db.commit()
-        result["draft_id"] = draft.id
-        
-        # Marca a tendência correspondente como usada no banco de dados SQLite
+        with db_session() as db:
+            draft = PostDraft(
+                topic=payload.topic,
+                format_type=payload.format_type,
+                tone=payload.tone,
+                post_text=result.get("content", ""),
+                image_prompt=result.get("image_prompt", ""),
+                image_base64=result.get("image_base64", ""),
+                model=result.get("model", "")
+            )
+            db.add(draft)
+            db.commit()
+            result["draft_id"] = draft.id
         ai.mark_trend_used(topic=payload.topic)
     except Exception as e:
         print("Erro ao salvar post no banco:", e)
-    finally:
-        db.close()
-        
+
     return result
 
 @app.post("/api/gemini/review-post")
@@ -539,42 +535,37 @@ class SchedulePostPayload(BaseModel):
 # ── Background Scheduler Loop ────────────────────────────────────────────────
 def scheduled_posts_worker():
     import time
-    from database import ScheduledPost
     while True:
         try:
-            db = SessionLocal()
-            now = datetime.utcnow()
-            pending = db.query(ScheduledPost).filter(
-                ScheduledPost.status == "pending",
-                ScheduledPost.scheduled_at <= now
-            ).all()
-            for post in pending:
-                print(f"Executando publicação agendada ID {post.id} ({post.topic})...")
-                try:
-                    if post.image_base64:
-                        if post.media_type == "carousel" or (post.image_mime and "pdf" in post.image_mime):
-                            res = li.publish_pdf_carousel(post.post_text, post.image_base64, title=post.topic or "Carrossel Corporate")
-                        elif post.media_type == "video" or (post.image_mime and "video" in post.image_mime):
-                            res = li.create_org_post_with_video(post.post_text, post.image_base64, post.image_mime)
+            with db_session() as db:
+                now = datetime.utcnow()
+                pending = db.query(ScheduledPost).filter(
+                    ScheduledPost.status == "pending",
+                    ScheduledPost.scheduled_at <= now
+                ).all()
+                for post in pending:
+                    try:
+                        if post.image_base64:
+                            if post.media_type == "carousel" or (post.image_mime and "pdf" in post.image_mime):
+                                res = li.publish_pdf_carousel(post.post_text, post.image_base64, title=post.topic or "Carrossel Corporate")
+                            elif post.media_type == "video" or (post.image_mime and "video" in post.image_mime):
+                                res = li.create_org_post_with_video(post.post_text, post.image_base64, post.image_mime)
+                            else:
+                                res = li.create_org_post_with_image(post.post_text, post.image_base64, post.image_mime)
                         else:
-                            res = li.create_org_post_with_image(post.post_text, post.image_base64, post.image_mime)
-                    else:
-                        res = li.create_org_post(post.post_text)
-                    
-                    if res.get("ok"):
-                        post.status = "published"
-                        post.published_urn = str(res.get("id", ""))
-                        print(f"Post agendado {post.id} publicado com sucesso!")
-                    else:
+                            res = li.create_org_post(post.post_text)
+
+                        if res.get("ok"):
+                            post.status = "published"
+                            post.published_urn = str(res.get("id", ""))
+                        else:
+                            post.status = "failed"
+                            post.error_message = str(res.get("error", "Erro na publicação"))
+                        db.commit()
+                    except Exception as ex:
                         post.status = "failed"
-                        post.error_message = str(res.get("error", "Erro na publicação"))
-                        print(f"Falha ao publicar post agendado {post.id}: {post.error_message}")
-                    db.commit()
-                except Exception as ex:
-                    post.status = "failed"
-                    post.error_message = str(ex)
-                    db.commit()
-            db.close()
+                        post.error_message = str(ex)
+                        db.commit()
         except Exception as e:
             print("Erro no worker de agendamento:", e)
         time.sleep(30)
@@ -658,9 +649,7 @@ async def upload_document(file: UploadFile = File(...), _: bool = Depends(requir
 # ── Agendamento de Posts ────────────────────────────────────────────────────
 @app.get("/api/posts/scheduled")
 async def get_scheduled_posts(_: bool = Depends(require_auth)):
-    from database import ScheduledPost
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         posts = db.query(ScheduledPost).order_by(ScheduledPost.scheduled_at.asc()).all()
         return [
             {
@@ -678,14 +667,10 @@ async def get_scheduled_posts(_: bool = Depends(require_auth)):
             }
             for p in posts
         ]
-    finally:
-        db.close()
 
 @app.post("/api/posts/schedule")
 async def schedule_post(payload: SchedulePostPayload, _: bool = Depends(require_auth)):
-    from database import ScheduledPost
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         clean_date_str = payload.scheduled_at.replace("Z", "").split(".")[0]
         dt = datetime.fromisoformat(clean_date_str)
         sp = ScheduledPost(
@@ -701,22 +686,16 @@ async def schedule_post(payload: SchedulePostPayload, _: bool = Depends(require_
         db.commit()
         db.refresh(sp)
         return {"ok": True, "id": sp.id, "scheduled_at": sp.scheduled_at.isoformat()}
-    finally:
-        db.close()
 
 @app.delete("/api/posts/scheduled/{post_id}")
 async def cancel_scheduled_post(post_id: int, _: bool = Depends(require_auth)):
-    from database import ScheduledPost
-    db = SessionLocal()
-    try:
+    with db_session() as db:
         sp = db.query(ScheduledPost).filter_by(id=post_id).first()
         if not sp:
             raise HTTPException(status_code=404, detail="Agendamento não encontrado")
         db.delete(sp)
         db.commit()
         return {"ok": True, "message": "Agendamento cancelado com sucesso"}
-    finally:
-        db.close()
 
 # ── Frontend SPA ────────────────────────────────────────────────────────────
 @app.get("/")
@@ -728,6 +707,7 @@ async def cancel_scheduled_post(post_id: int, _: bool = Depends(require_auth)):
 @app.get("/studio")
 @app.get("/calendar")
 @app.get("/profile")
+@app.get("/ai-settings")
 def serve_spa():
     return FileResponse(os.path.join(BASE_DIR, "static", "index.html"))
 

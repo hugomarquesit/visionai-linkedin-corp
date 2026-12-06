@@ -88,6 +88,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         Perfil Pessoal
       </button>
+      <button class="nav-item" data-tab="ai-settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        IA &amp; Modelos
+        <span class="badge-ai">NIM</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -832,12 +837,130 @@
       </div>
     </section>
 
+    <!-- ── IA & MODELOS (NVIDIA BUILD + GEMINI + API KEYS) ── -->
+    <section id="tab-ai-settings" class="tab-section">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">IA, Modelos &amp; API Keys</h1>
+          <p class="page-sub">Troque entre modelos NVIDIA Build (NIM) e Google Gemini com adaptação automática de API e atualização de chaves em tempo real</p>
+        </div>
+        <button class="btn-primary" onclick="loadAIConfig()">Actualizar</button>
+      </div>
+
+      <div class="two-col-layout mb-4">
+        <!-- Seleção de Modelos -->
+        <div class="card">
+          <h3 class="card-title">Roteamento de Modelos (Adaptador Automático)</h3>
+
+          <div class="field-group">
+            <label>Provedor Principal de Texto</label>
+            <select id="ai-text-provider" class="input-field" onchange="renderAIModelOptions()">
+              <option value="nvidia">NVIDIA Build / NIM (Free Endpoints &amp; Economia)</option>
+              <option value="gemini">Google Gemini</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label>Modelo Principal (Posts, Carrosséis, Estratégia, Papers)</label>
+            <select id="ai-text-model" class="input-field"></select>
+          </div>
+
+          <div class="field-group">
+            <label>Modelo Rápido (Hashtags, Revisão, Alto Volume)</label>
+            <select id="ai-fast-model" class="input-field"></select>
+          </div>
+
+          <div class="field-group">
+            <label>Provedor de Imagens</label>
+            <select id="ai-image-provider" class="input-field" onchange="renderAIModelOptions()">
+              <option value="nvidia">NVIDIA GenAI (FLUX.2 / FLUX 3)</option>
+              <option value="gemini">Google Gemini Image</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label>Modelo de Geração de Imagens</label>
+            <select id="ai-image-model" class="input-field"></select>
+          </div>
+
+          <div class="field-group">
+            <label>Esforço de Raciocínio (Mistral Large 4)</label>
+            <select id="ai-reasoning-effort" class="input-field">
+              <option value="low">Low (Mais rápido)</option>
+              <option value="medium">Medium (Equilibrado)</option>
+              <option value="high">High (Raciocínio profundo)</option>
+            </select>
+          </div>
+
+          <div class="field-group" style="display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="ai-enable-thinking" />
+              <span>Ativar Thinking Mode (Nemotron 3/3.5)</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="ai-fallback-gemini" checked />
+              <span>Fallback automático para Gemini se NVIDIA falhar</span>
+            </label>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+            <button class="btn-primary" onclick="saveAIConfigAction()">💾 Salvar &amp; Aplicar Agora</button>
+            <button class="btn-secondary" onclick="testAIModelAction('text')">⚡ Testar Modelo Texto</button>
+            <button class="btn-secondary" onclick="testAIModelAction('image')">🎨 Testar Modelo Imagem</button>
+          </div>
+          <div id="ai-test-result" style="margin-top:12px; font-size:13px; color:#94a3b8;"></div>
+        </div>
+
+        <!-- Gerenciamento de API Keys (Hot-Reload + .env) -->
+        <div class="card">
+          <h3 class="card-title">Chaves de API (Hot-Reload + Gravação em .env)</h3>
+          <p style="font-size:13px; color:#94a3b8; margin-bottom:14px;">
+            Altere suas chaves direto por aqui sem precisar editar variáveis de ambiente manualmente.
+            As chaves são salvas no banco SQLite, atualizadas em memória na hora e sincronizadas no arquivo <code>.env</code>.
+          </p>
+
+          <div class="field-group">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>NVIDIA_API_KEY (build.nvidia.com)</span>
+              <span id="nv-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
+            </label>
+            <input type="password" id="ai-nvidia-key" class="input-field" placeholder="nvapi-... (deixe vazio para manter a chave atual)" autocomplete="off" />
+          </div>
+
+          <div class="field-group">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
+              <span>GEMINI_API_KEY (Opcional / Fallback &amp; Search Grounding)</span>
+              <span id="gm-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
+            </label>
+            <input type="password" id="ai-gemini-key" class="input-field" placeholder="AIza... (deixe vazio para manter a chave atual)" autocomplete="off" />
+          </div>
+
+          <div class="field-group" style="margin-top:10px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="ai-sync-env" checked />
+              <span>Gravar também no arquivo <code>.env</code> local</span>
+            </label>
+          </div>
+
+          <button class="btn-primary full-width mt-3" onclick="saveAIConfigAction()">
+            🔐 Atualizar Chaves &amp; Recarregar Gateway
+          </button>
+
+          <div style="margin-top:18px; padding:12px; border-radius:8px; background:rgba(15,23,42,0.7); border:1px solid rgba(158,255,0,0.2); font-size:12px; color:#cbd5e1;">
+            <div style="font-weight:700; color:#9EFF00; margin-bottom:6px;">Status Atual do Gateway</div>
+            <div>Último provedor usado: <strong id="ai-last-provider">—</strong></div>
+            <div>Último modelo usado: <strong id="ai-last-model">—</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
 
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=435"></script>
+<script src="/static/app.js?v=436"></script>
 </body>
 </html>
