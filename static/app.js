@@ -76,7 +76,7 @@ async function loadWebTrends(query = '', forceRefresh = false) {
     btn.disabled = true;
     btn.innerHTML = '⏳ Escaneando a Web...';
   }
-  container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Gemini está varrendo a internet via Google Search Grounding em busca de notícias B2B inéditas...</p></div>';
+  container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Buscando notícias reais na web e sintetizando insights B2B com o modelo de IA ativo...</p></div>';
 
   try {
     let url = '/api/gemini/web-trends?';

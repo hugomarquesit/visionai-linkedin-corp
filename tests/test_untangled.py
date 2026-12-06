@@ -167,5 +167,42 @@ class TestRootTrendEngine(unittest.TestCase):
         self.assertEqual(TrendEngine().get_latest_trends(None), [])
 
 
+class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
+    def test_arxiv_atom_and_rss_news_parsers(self):
+        from research_fetcher import parse_arxiv_atom, parse_rss_news
+
+        atom_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>http://arxiv.org/abs/2605.12345v1</id>
+            <title>Edge Vision Transformers for Industrial Safety</title>
+            <summary>Real-time PPE detection on edge GPUs.</summary>
+            <published>2026-05-10T00:00:00Z</published>
+            <author><name>Jane Doe</name></author>
+          </entry>
+        </feed>"""
+        papers = parse_arxiv_atom(atom_xml, limit=5)
+        self.assertEqual(len(papers), 1)
+        self.assertEqual(papers[0]["paper_id"], "2605.12345")
+        self.assertEqual(papers[0]["paper_url"], "https://arxiv.org/abs/2605.12345")
+
+        rss_xml = b"""<rss><channel><item>
+          <title>Edge AI cresce 40% na industria</title>
+          <link>https://example.com/news/1</link>
+          <source>TechNews</source>
+        </item></channel></rss>"""
+        news = parse_rss_news(rss_xml, limit=5)
+        self.assertEqual(len(news), 1)
+        self.assertEqual(news[0]["source"], "TechNews")
+
+    def test_zero_active_providers_fails_fast(self):
+        with tempfile.TemporaryDirectory() as td:
+            gw = LLMGateway(env_path=os.path.join(td, ".env"))
+            gw.config["nvidia_api_key"] = ""
+            gw.config["gemini_api_key"] = ""
+            out = gw.generate_text("hello")
+            self.assertIn("Nenhum provedor ativo", out)
+
+
 if __name__ == "__main__":
     unittest.main()

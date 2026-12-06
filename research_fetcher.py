@@ -7,11 +7,11 @@ and lazy website scraping with a real 24-hour cache TTL.
 import datetime
 import io
 import re
+import urllib.parse
+import xml.etree.ElementTree as ET
 from typing import List
 
 import requests
-from bs4 import BeautifulSoup
-from pypdf import PdfReader
 
 from database import ScrapedKnowledge, db_session
 
@@ -19,8 +19,82 @@ USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VisionAI Research Fetche
 SCRAPE_TTL_HOURS = 24
 
 
+def parse_arxiv_atom(xml_content: bytes, limit: int = 5) -> List[dict]:
+    """Parses ArXiv Atom XML feed into normalized paper dicts."""
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring(xml_content)
+    papers: List[dict] = []
+    for entry in root.findall("atom:entry", ns)[:limit]:
+        raw_id = (entry.findtext("atom:id", default="", namespaces=ns) or "").strip()
+        paper_id = raw_id.rsplit("/", 1)[-1].split("v")[0] if raw_id else ""
+        title = re.sub(r"\s+", " ", (entry.findtext("atom:title", default="", namespaces=ns) or "")).strip()
+        summary = re.sub(r"\s+", " ", (entry.findtext("atom:summary", default="", namespaces=ns) or "")).strip()
+        published = (entry.findtext("atom:published", default="", namespaces=ns) or "")[:10]
+        authors = [
+            (a.findtext("atom:name", default="", namespaces=ns) or "").strip()
+            for a in entry.findall("atom:author", ns)
+        ]
+        if title:
+            papers.append(
+                {
+                    "paper_id": paper_id,
+                    "title": title,
+                    "summary": summary[:320] + ("..." if len(summary) > 320 else ""),
+                    "authors": ", ".join([a for a in authors if a][:3]) or "Pesquisadores ArXiv",
+                    "paper_url": f"https://arxiv.org/abs/{paper_id}" if paper_id else raw_id,
+                    "published_at": published,
+                    "source": "ArXiv API",
+                }
+            )
+    return papers
+
+
+def search_arxiv_papers(query: str, limit: int = 5) -> List[dict]:
+    """Queries the official public ArXiv API directly (zero LLM/Gemini dependency)."""
+    if not query or not query.strip():
+        return []
+    encoded = urllib.parse.quote(query.strip())
+    url = f"https://export.arxiv.org/api/query?search_query=all:{encoded}&sortBy=submittedDate&sortOrder=descending&max_results={limit}"
+    try:
+        resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+        if resp.status_code == 200:
+            return parse_arxiv_atom(resp.content, limit=limit)
+    except Exception as e:
+        print(f"Aviso na busca ArXiv API para '{query}': {e}")
+    return []
+
+
+def parse_rss_news(xml_content: bytes, limit: int = 8) -> List[dict]:
+    """Parses standard RSS 2.0 XML (e.g. Google News) into title/url/published dicts."""
+    root = ET.fromstring(xml_content)
+    items: List[dict] = []
+    for item in root.findall(".//item")[:limit]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub_date = (item.findtext("pubDate") or "").strip()
+        source_el = item.find("source")
+        source_name = (source_el.text or "").strip() if source_el is not None else "Web News"
+        if title and link:
+            items.append({"title": title, "url": link, "published": pub_date, "source": source_name})
+    return items
+
+
+def search_live_web_news(query: str = "Inteligencia Artificial B2B Edge AI", limit: int = 8) -> List[dict]:
+    """Fetches real-time news headlines & URLs via Google News RSS (PT-BR) without Gemini."""
+    q = urllib.parse.quote((query or "Inteligencia Artificial B2B").strip())
+    rss_url = f"https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+    try:
+        resp = requests.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=10)
+        if resp.status_code == 200:
+            return parse_rss_news(resp.content, limit=limit)
+    except Exception as e:
+        print(f"Aviso na busca Google News RSS para '{query}': {e}")
+    return []
+
+
 def extract_pdf_text(pdf_bytes: bytes, max_pages: int = 5, max_chars: int = 15000) -> str:
     """Extracts up to max_pages of text from raw PDF bytes."""
+    from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(pdf_bytes))
     chunks: List[str] = []
     for page in reader.pages[:max_pages]:
@@ -84,6 +158,7 @@ def fetch_url_content(url: str, max_chars: int = 15000) -> str:
     try:
         r = requests.get(url, headers=headers, timeout=15)
         if r.status_code == 200:
+            from bs4 import BeautifulSoup
             soup = BeautifulSoup(r.text, "html.parser")
             for tag in soup(["script", "style", "noscript"]):
                 tag.decompose()

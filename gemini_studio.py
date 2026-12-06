@@ -16,6 +16,7 @@ from research_fetcher import (
     fetch_huggingface_daily_papers,
     fetch_url_content,
     scrape_website_context,
+    search_arxiv_papers,
 )
 
 TONE_GUIDES = {
@@ -113,8 +114,10 @@ class GeminiStudio:
             self.model = self.gateway.last_used_model
         return parse_llm_json(raw, expect=expect)
 
-    def _ask_search(self, prompt: str, temperature: float = 0.7) -> str:
-        out = self.gateway.generate_with_search(prompt, temperature=temperature, max_tokens=2048)
+    def _ask_search(self, prompt: str, temperature: float = 0.7, search_query: Optional[str] = None) -> str:
+        out = self.gateway.generate_with_search(
+            prompt, temperature=temperature, max_tokens=2048, search_query=search_query
+        )
         if self.gateway.last_used_model:
             self.model = self.gateway.last_used_model
         return out
@@ -215,7 +218,7 @@ class GeminiStudio:
         )
 
         if web_research and not live_context:
-            raw = self._ask_search(prompt, temperature=0.75)
+            raw = self._ask_search(prompt, temperature=0.75, search_query=topic)
             parsed = parse_llm_json(raw, expect="object")
         else:
             parsed = self._ask_json(prompt, temperature=0.75, expect="object")
@@ -354,7 +357,7 @@ class GeminiStudio:
                 'Responda APENAS um array JSON: [{"title": "...", "category": "...", "summary": "...", '
                 '"impact_b2b": "...", "suggested_topic": "...", "source_url": "https://..."}]'
             )
-            raw = self._ask_search(prompt, temperature=0.5)
+            raw = self._ask_search(prompt, temperature=0.5, search_query=query or "Inteligencia Artificial B2B Edge AI")
             parsed = parse_llm_json(raw, expect="array") or []
 
             saved_items: List[dict] = []
@@ -441,19 +444,8 @@ class GeminiStudio:
         return translated
 
     def fetch_huggingface_trending_papers(self, query: Optional[str] = None) -> dict:
-        papers: List[dict] = []
         if query and query.strip():
-            prompt = (
-                f"Pesquise 4 a 5 papers reais (2024-2026) no ArXiv ou HuggingFace sobre '{query}'.\n"
-                'Responda APENAS array JSON: [{"paper_id": "...", "title": "...", "summary": "...", '
-                '"authors": "...", "paper_url": "https://arxiv.org/abs/...", "published_at": "2025", "source": "ArXiv"}]'
-            )
-            raw = self._ask_search(prompt, temperature=0.2)
-            for p in parse_llm_json(raw, expect="array") or []:
-                if isinstance(p, dict) and p.get("title"):
-                    if isinstance(p.get("authors"), list):
-                        p["authors"] = ", ".join(p["authors"])
-                    papers.append(p)
+            papers = search_arxiv_papers(query.strip(), limit=5)
         else:
             papers = fetch_huggingface_daily_papers(limit=5)
 
@@ -486,7 +478,11 @@ class GeminiStudio:
             if extracted:
                 research_context = f"\nFONTE ({target_link}):\n{extracted}\n"
         elif web_research:
-            search_raw = self._ask_search(f"Resuma 4 fatos/métricas recentes em PT-BR sobre: {topic}", temperature=0.4)
+            search_raw = self._ask_search(
+                f"Resuma 4 fatos/métricas recentes em PT-BR sobre: {topic}",
+                temperature=0.4,
+                search_query=topic,
+            )
             research_context = f"\nDADOS RECENTES DA WEB:\n{search_raw[:2500]}\n"
 
         prompt = (

@@ -862,6 +862,9 @@ class LLMGateway:
         tier: str = "flagship",
         model_override: Optional[str] = None,
     ) -> str:
+        if not self.config.get("nvidia_api_key") and not self.config.get("gemini_api_key"):
+            return "[Erro IA: Nenhum provedor ativo. Configure uma API Key na aba IA & Modelos.]"
+
         candidates = self._build_text_candidates(tier=tier, model_override=model_override)
         errors: List[str] = []
 
@@ -895,9 +898,19 @@ class LLMGateway:
 
         return f"[Erro IA: Nenhum modelo disponível ({'; '.join(errors[:2])})]"
 
-    def generate_with_search(self, prompt: str, temperature: float = 0.8, max_tokens: int = 2048) -> str:
-        """Uses Gemini Google Search Grounding when Gemini key is available; otherwise falls back to active LLM."""
-        if self._gemini_client:
+    def generate_with_search(
+        self,
+        prompt: str,
+        temperature: float = 0.8,
+        max_tokens: int = 2048,
+        search_query: Optional[str] = None,
+    ) -> str:
+        """
+        Provider-agnostic grounded generation:
+        - If Gemini is the active text provider and has a key, uses Google Search Grounding.
+        - Otherwise fetches real live news via RSS and injects them as grounded context into the active NVIDIA LLM.
+        """
+        if self.config.get("text_provider") == "gemini" and self._gemini_client:
             for gm in ["gemini-2.5-flash", "gemini-3-pro-preview", "gemini-3.5-flash"]:
                 try:
                     return self._call_gemini_text(
@@ -910,7 +923,23 @@ class LLMGateway:
                 except Exception as e:
                     print(f"[LLMGateway] Search Grounding em {gm} falhou: {e}")
                     continue
-        return self.generate_text(prompt, temperature=temperature, max_tokens=max_tokens, tier="flagship")
+
+        grounded_prompt = prompt
+        try:
+            from research_fetcher import search_live_web_news
+            news = search_live_web_news(search_query or "Inteligencia Artificial B2B Edge AI", limit=8)
+            if news:
+                bullet_lines = "\n".join(
+                    f"- {n['title']} ({n['source']}) — {n['url']}" for n in news
+                )
+                grounded_prompt = (
+                    f"NOTÍCIAS REAIS COLETADAS AGORA DA WEB (use apenas fatos e URLs abaixo como referência):\n"
+                    f"{bullet_lines}\n\n{prompt}"
+                )
+        except Exception as e:
+            print(f"[LLMGateway] Busca RSS fallback falhou: {e}")
+
+        return self.generate_text(grounded_prompt, temperature=temperature, max_tokens=max_tokens, tier="flagship")
 
     # ── Image Generation Adapters (NVIDIA GenAI FLUX + Gemini Image) ─────────
     def _call_nvidia_image(self, model_id: str, prompt: str, timeout: int = 60) -> bytes:
