@@ -699,7 +699,7 @@ function switchTab(tab) {
   if (tab === 'profile') loadProfile();
   if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); }
   if (tab === 'studio') loadAutoTopics();
-  if (tab === 'ai-settings') loadAIConfig();
+  if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); }
 }
 
 function switchStudio(panel) {
@@ -2038,3 +2038,112 @@ window.loadAIConfig = loadAIConfig;
 window.renderAIModelOptions = renderAIModelOptions;
 window.saveAIConfigAction = saveAIConfigAction;
 window.testAIModelAction = testAIModelAction;
+
+// ═══════════════════════════════════════════════════════ LINKEDIN ADMIN CONFIG
+async function loadLinkedInConfig() {
+  try {
+    const { ok, data } = await apiFetch('/api/linkedin/config');
+    if (!ok || !data.ok) return;
+    const cfg = data.config || {};
+    if ($('li-client-id')) $('li-client-id').value = cfg.client_id || '';
+    if ($('li-org-id')) $('li-org-id').value = cfg.org_id || '';
+    if ($('li-person-urn')) $('li-person-urn').value = cfg.person_urn || '';
+    if ($('li-api-version')) $('li-api-version').value = cfg.api_version || '202604';
+    if ($('li-redirect-uri') && data.oauth_redirect_uri) $('li-redirect-uri').textContent = data.oauth_redirect_uri;
+    if ($('li-oauth-btn') && data.oauth_authorize_url) $('li-oauth-btn').href = data.oauth_authorize_url;
+
+    const setStatus = (elId, configured, masked) => {
+      const el = $(elId);
+      if (!el) return;
+      el.textContent = configured ? `✅ ${masked}` : '⚠️ Não configurado';
+      el.style.color = configured ? '#9EFF00' : '#f59e0b';
+    };
+    setStatus('li-secret-status', cfg.client_secret_configured, cfg.client_secret_masked);
+    setStatus('li-access-status', cfg.access_token_configured, cfg.access_token_masked);
+    setStatus('li-refresh-status', cfg.refresh_token_configured, cfg.refresh_token_masked);
+  } catch (e) {
+    showToast('Erro ao carregar configurações do LinkedIn', 'error');
+  }
+}
+
+async function saveLinkedInConfigAction() {
+  const payload = {
+    client_id: $('li-client-id')?.value.trim() || undefined,
+    org_id: $('li-org-id')?.value.trim() || undefined,
+    person_urn: $('li-person-urn')?.value.trim() || undefined,
+    api_version: $('li-api-version')?.value.trim() || undefined,
+    sync_env: true,
+  };
+  const secret = $('li-client-secret')?.value.trim();
+  const access = $('li-access-token')?.value.trim();
+  const refresh = $('li-refresh-token')?.value.trim();
+  if (secret) payload.client_secret = secret;
+  if (access) payload.access_token = access;
+  if (refresh) payload.refresh_token = refresh;
+
+  try {
+    const { ok, data } = await apiFetch('/api/linkedin/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (ok && data.ok) {
+      if ($('li-client-secret')) $('li-client-secret').value = '';
+      if ($('li-access-token')) $('li-access-token').value = '';
+      if ($('li-refresh-token')) $('li-refresh-token').value = '';
+      showToast(data.message || 'Configurações do LinkedIn salvas!', 'success');
+      await loadLinkedInConfig();
+      await testLinkedInAction();
+    } else {
+      showToast(data.detail || 'Erro ao salvar configurações do LinkedIn', 'error');
+    }
+  } catch (e) {
+    showToast('Erro de rede ao salvar LinkedIn', 'error');
+  }
+}
+
+async function testLinkedInAction() {
+  const badge = $('li-conn-badge');
+  const out = $('li-test-result');
+  if (out) { out.style.color = '#00E5FF'; out.textContent = '⏳ Testando conexão com a API do LinkedIn...'; }
+  try {
+    const { ok, data } = await apiFetch('/api/linkedin/test', { method: 'POST' });
+    if (ok && data.connected) {
+      if (badge) { badge.textContent = '✅ Conectado'; badge.style.color = '#9EFF00'; }
+      if (out) {
+        out.style.color = '#9EFF00';
+        out.textContent = `✅ Conectado! Org: ${data.org_name || 'VisionAI'} | Perfil: ${data.person_name || '—'} | Seguidores: ${data.followers} | API v${data.api_version}`;
+      }
+    } else {
+      if (badge) { badge.textContent = '❌ Desconectado / Expirado'; badge.style.color = '#f87171'; }
+      if (out) {
+        out.style.color = '#f87171';
+        out.textContent = `❌ Falha na conexão: ${data.error || data.detail || 'Token inválido ou expirado'}`;
+      }
+    }
+  } catch (e) {
+    if (out) { out.style.color = '#f87171'; out.textContent = '❌ Erro de rede ao testar LinkedIn'; }
+  }
+}
+
+async function refreshLinkedInTokenAction() {
+  const out = $('li-test-result');
+  if (out) { out.style.color = '#00E5FF'; out.textContent = '🔄 Renovando Access Token via Refresh Token...'; }
+  try {
+    const { ok, data } = await apiFetch('/api/linkedin/refresh-token', { method: 'POST' });
+    if (ok && data.ok) {
+      showToast('Access Token do LinkedIn renovado com sucesso!', 'success');
+      await loadLinkedInConfig();
+      await testLinkedInAction();
+    } else {
+      if (out) { out.style.color = '#f87171'; out.textContent = `❌ Não foi possível renovar: ${data.error || 'Erro desconhecido'}`; }
+      showToast('Falha ao renovar token — verifique Client Secret/Refresh Token ou use OAuth', 'error');
+    }
+  } catch (e) {
+    showToast('Erro de rede ao renovar token do LinkedIn', 'error');
+  }
+}
+
+window.loadLinkedInConfig = loadLinkedInConfig;
+window.saveLinkedInConfigAction = saveLinkedInConfigAction;
+window.testLinkedInAction = testLinkedInAction;
+window.refreshLinkedInTokenAction = refreshLinkedInTokenAction;

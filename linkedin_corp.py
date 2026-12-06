@@ -1,47 +1,254 @@
 import os
+import urllib.parse
 import requests
 import json
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Dict, Any
 
-LI_API_VERSION = "202503"
+LI_API_VERSION = os.getenv("LINKEDIN_API_VERSION", "202604")
 LI_BASE = "https://api.linkedin.com"
+LI_OAUTH_SCOPES = (
+    "r_basicprofile r_1st_connections_size r_member_postAnalytics "
+    "r_member_profileAnalytics r_organization_followers r_organization_social "
+    "r_organization_social_feed rw_organization_admin w_member_social "
+    "w_member_social_feed w_organization_social w_organization_social_feed"
+)
 
 
 class LinkedInCorporate:
     """
-    Cliente LinkedIn API focado exclusivamente na App Corporativa Vizionai.
-    Org ID: 106355456 | App: 77ow1venbjuuqo
-    Scopes: r_basicprofile, r_1st_connections_size, r_member_postAnalytics,
-            r_member_profileAnalytics, r_organization_followers,
-            r_organization_social, r_organization_social_feed,
-            rw_organization_admin, w_member_social, w_member_social_feed,
-            w_organization_social, w_organization_social_feed
+    Cliente LinkedIn API para a App Corporativa VisionAI.
+    Suporta configuração persistida em SQLite (/app/data) + .env, hot-reload,
+    auto-refresh de access_token em 401 e fluxo OAuth 2.0.
     """
 
-    def __init__(self):
-        self.token = (os.getenv("LINKEDIN_ACCESS_TOKEN") or "").strip()
-        self.org_id = os.getenv("LINKEDIN_ORG_ID", "106355456")
+    def __init__(self, env_path: Optional[str] = None):
+        from database import DATA_DIR
+        self.env_path = env_path or os.path.join(DATA_DIR, ".env")
+        self.client_id = ""
+        self.client_secret = ""
+        self.token = ""
+        self.refresh_token = ""
+        self.org_id = "106355456"
         self.org_urn = f"urn:li:organization:{self.org_id}"
-        self.person_urn = os.getenv("LINKEDIN_PERSON_URN", "urn:li:person:7y8dp014B6")
+        self.person_urn = "urn:li:person:7y8dp014B6"
+        self.api_version = LI_API_VERSION
+        self.headers: Dict[str, str] = {}
+        self.reload_config()
+
+    def _rebuild_headers(self):
+        self.org_urn = f"urn:li:organization:{self.org_id}"
         self.headers = {
             "Authorization": f"Bearer {self.token}",
-            "LinkedIn-Version": LI_API_VERSION,
+            "LinkedIn-Version": self.api_version,
             "X-Restli-Protocol-Version": "2.0.0",
             "Content-Type": "application/json",
         }
 
-    def _get(self, path: str, params: dict = None) -> dict:
+    def reload_config(self) -> Dict[str, Any]:
+        from llm_gateway import sanitize_key
+        db_vals: Dict[str, str] = {}
+        try:
+            from database import LinkedInConfig, db_session
+            with db_session() as db:
+                row = db.query(LinkedInConfig).first()
+                if row:
+                    db_vals = {
+                        "client_id": row.client_id or "",
+                        "client_secret": row.client_secret or "",
+                        "access_token": row.access_token or "",
+                        "refresh_token": row.refresh_token or "",
+                        "org_id": row.org_id or "",
+                        "person_urn": row.person_urn or "",
+                        "api_version": row.api_version or "",
+                    }
+        except Exception as e:
+            print(f"Aviso ao carregar LinkedInConfig do DB: {e}")
+
+        self.client_id = sanitize_key(db_vals.get("client_id") or os.getenv("LINKEDIN_CLIENT_ID") or "77ow1venbjuuqo")
+        self.client_secret = sanitize_key(db_vals.get("client_secret") or os.getenv("LINKEDIN_CLIENT_SECRET") or "")
+        self.token = sanitize_key(db_vals.get("access_token") or os.getenv("LINKEDIN_ACCESS_TOKEN") or "")
+        self.refresh_token = sanitize_key(db_vals.get("refresh_token") or os.getenv("LINKEDIN_REFRESH_TOKEN") or "")
+        self.org_id = sanitize_key(db_vals.get("org_id") or os.getenv("LINKEDIN_ORG_ID") or "106355456")
+        self.person_urn = sanitize_key(db_vals.get("person_urn") or os.getenv("LINKEDIN_PERSON_URN") or "urn:li:person:7y8dp014B6")
+        self.api_version = sanitize_key(db_vals.get("api_version") or os.getenv("LINKEDIN_API_VERSION") or "202604")
+        self._rebuild_headers()
+        return self.get_public_config()
+
+    def save_config(self, updates: Dict[str, Any], sync_env: bool = True) -> Dict[str, Any]:
+        from database import LinkedInConfig, db_session
+        from llm_gateway import sanitize_key, update_env_file
+
+        env_updates: Dict[str, str] = {}
+        with db_session() as db:
+            row = db.query(LinkedInConfig).first()
+            if not row:
+                row = LinkedInConfig()
+                db.add(row)
+
+            plain_fields = {
+                "client_id": "LINKEDIN_CLIENT_ID",
+                "org_id": "LINKEDIN_ORG_ID",
+                "person_urn": "LINKEDIN_PERSON_URN",
+                "api_version": "LINKEDIN_API_VERSION",
+            }
+            for field, env_key in plain_fields.items():
+                if updates.get(field):
+                    clean = sanitize_key(str(updates[field]), env_key)
+                    setattr(row, field, clean)
+                    env_updates[env_key] = clean
+                    os.environ[env_key] = clean
+
+            secret_fields = {
+                "client_secret": "LINKEDIN_CLIENT_SECRET",
+                "access_token": "LINKEDIN_ACCESS_TOKEN",
+                "refresh_token": "LINKEDIN_REFRESH_TOKEN",
+            }
+            for field, env_key in secret_fields.items():
+                val = updates.get(field)
+                if val and "••••" not in str(val):
+                    clean = sanitize_key(str(val), env_key)
+                    if clean:
+                        setattr(row, field, clean)
+                        env_updates[env_key] = clean
+                        os.environ[env_key] = clean
+
+            db.commit()
+
+        if sync_env and env_updates:
+            update_env_file(self.env_path, env_updates)
+
+        return self.reload_config()
+
+    def get_public_config(self) -> Dict[str, Any]:
+        from llm_gateway import mask_secret
+        return {
+            "client_id": self.client_id,
+            "org_id": self.org_id,
+            "org_urn": self.org_urn,
+            "person_urn": self.person_urn,
+            "api_version": self.api_version,
+            "access_token_configured": bool(self.token),
+            "access_token_masked": mask_secret(self.token),
+            "refresh_token_configured": bool(self.refresh_token),
+            "refresh_token_masked": mask_secret(self.refresh_token),
+            "client_secret_configured": bool(self.client_secret),
+            "client_secret_masked": mask_secret(self.client_secret),
+        }
+
+    def get_oauth_authorize_url(self, redirect_uri: str) -> str:
+        params = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": self.client_id,
+                "redirect_uri": redirect_uri,
+                "scope": LI_OAUTH_SCOPES,
+            }
+        )
+        return f"https://www.linkedin.com/oauth/v2/authorization?{params}"
+
+    def exchange_oauth_code(self, code: str, redirect_uri: str) -> dict:
+        if not self.client_id or not self.client_secret:
+            return {"ok": False, "error": "LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET são obrigatórios para OAuth."}
+        try:
+            r = requests.post(
+                "https://www.linkedin.com/oauth/v2/accessToken",
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                    "client_id": self.client_id,
+                    "client_secret": self.client_secret,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=15,
+            )
+            if r.status_code != 200:
+                return {"ok": False, "status": r.status_code, "error": r.text}
+            data = r.json()
+            updates = {"access_token": data.get("access_token", "")}
+            if data.get("refresh_token"):
+                updates["refresh_token"] = data["refresh_token"]
+            self.save_config(updates, sync_env=True)
+            return {"ok": True, "expires_in": data.get("expires_in"), "config": self.get_public_config()}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def refresh_access_token(self) -> dict:
+        if not self.refresh_token or not self.client_id or not self.client_secret:
+            return {
+                "ok": False,
+                "error": "Para renovar automaticamente é necessário configurar Client ID, Client Secret e Refresh Token.",
+            }
+        try:
+            r = requests.post(
+                "https://www.linkedin.com/oauth/v2/accessToken",
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": self.refresh_token,
+                    "client_id": self.client_id,
+                    "client_secret": self.client_secret,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=15,
+            )
+            if r.status_code != 200:
+                return {"ok": False, "status": r.status_code, "error": r.text}
+            data = r.json()
+            new_access = data.get("access_token", "")
+            if not new_access:
+                return {"ok": False, "error": "Resposta do LinkedIn sem access_token"}
+            updates = {"access_token": new_access}
+            if data.get("refresh_token"):
+                updates["refresh_token"] = data["refresh_token"]
+            self.save_config(updates, sync_env=True)
+            return {"ok": True, "expires_in": data.get("expires_in"), "config": self.get_public_config()}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def _try_auto_refresh(self, status_code: int, body_text: str) -> bool:
+        if status_code == 401 and "EXPIRED_ACCESS_TOKEN" in (body_text or ""):
+            if self.refresh_token and self.client_secret:
+                res = self.refresh_access_token()
+                return bool(res.get("ok"))
+        return False
+
+    def test_connection(self) -> dict:
+        me = self.get_me()
+        org = self.get_org_info()
+        followers = self.get_follower_count()
+        connected = bool(me.get("ok") or org.get("ok"))
+        person_name = ""
+        if me.get("ok"):
+            person_name = f"{me['data'].get('localizedFirstName', '')} {me['data'].get('localizedLastName', '')}".strip()
+        org_name = org["data"].get("localizedName", "") if org.get("ok") else ""
+        follower_count = followers["data"].get("firstDegreeSize", 0) if followers.get("ok") else 0
+        error_detail = ""
+        if not connected:
+            error_detail = org.get("error") or me.get("error") or "Falha na autenticação com o LinkedIn."
+        return {
+            "ok": connected,
+            "connected": connected,
+            "person_name": person_name,
+            "org_name": org_name,
+            "followers": follower_count,
+            "api_version": self.api_version,
+            "error": error_detail,
+        }
+
+    def _get(self, path: str, params: dict = None, _retry: bool = True) -> dict:
         try:
             url = f"{LI_BASE}{path}"
             r = requests.get(url, headers=self.headers, params=params, timeout=15)
             if r.status_code == 200:
                 return {"ok": True, "data": r.json()}
+            if _retry and self._try_auto_refresh(r.status_code, r.text):
+                return self._get(path, params=params, _retry=False)
             return {"ok": False, "status": r.status_code, "error": r.text}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def _post(self, path: str, payload: dict) -> dict:
+    def _post(self, path: str, payload: dict, _retry: bool = True) -> dict:
         try:
             url = f"{LI_BASE}{path}"
             r = requests.post(url, headers=self.headers, json=payload, timeout=15)
@@ -53,16 +260,20 @@ class LinkedInCorporate:
                 except Exception:
                     pass
                 return {"ok": True, "id": post_id, "data": body}
+            if _retry and self._try_auto_refresh(r.status_code, r.text):
+                return self._post(path, payload=payload, _retry=False)
             return {"ok": False, "status": r.status_code, "error": r.text}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def _delete(self, path: str) -> dict:
+    def _delete(self, path: str, _retry: bool = True) -> dict:
         try:
             url = f"{LI_BASE}{path}"
             r = requests.delete(url, headers=self.headers, timeout=15)
             if r.status_code in [200, 204]:
                 return {"ok": True}
+            if _retry and self._try_auto_refresh(r.status_code, r.text):
+                return self._delete(path, _retry=False)
             return {"ok": False, "status": r.status_code, "error": r.text}
         except Exception as e:
             return {"ok": False, "error": str(e)}

@@ -203,6 +203,38 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
             out = gw.generate_text("hello")
             self.assertIn("Nenhum provedor ativo", out)
 
+    def test_linkedin_config_persistence_and_oauth_url(self):
+        from linkedin_corp import LinkedInCorporate
+        with tempfile.TemporaryDirectory() as td:
+            tmp_env = os.path.join(td, ".env")
+            tmp_db = os.path.join(td, "li_test.db")
+            orig_e, orig_s = database.engine, database.SessionLocal
+            try:
+                te = create_engine(f"sqlite:///{tmp_db}", connect_args={"check_same_thread": False})
+                database.engine = te
+                database.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=te)
+                database.Base.metadata.create_all(bind=te)
+
+                li = LinkedInCorporate(env_path=tmp_env)
+                saved = li.save_config(
+                    {
+                        "client_id": "77testclient",
+                        "client_secret": "supersecretvalue123",
+                        "access_token": "AQV_token_1234567890",
+                        "org_id": "106355456",
+                        "api_version": "202604",
+                    },
+                    sync_env=True,
+                )
+                self.assertTrue(saved["access_token_configured"])
+                self.assertNotIn("access_token", saved)
+                self.assertIn("••••", saved["access_token_masked"])
+                url = li.get_oauth_authorize_url("https://corp.visionai.com.br/api/linkedin/oauth/callback")
+                self.assertIn("client_id=77testclient", url)
+                self.assertIn("redirect_uri=https%3A%2F%2Fcorp.visionai.com.br", url)
+            finally:
+                database.engine, database.SessionLocal = orig_e, orig_s
+
 
 if __name__ == "__main__":
     unittest.main()

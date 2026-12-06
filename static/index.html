@@ -90,8 +90,8 @@
       </button>
       <button class="nav-item" data-tab="ai-settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        IA &amp; Modelos
-        <span class="badge-ai">NIM</span>
+        Admin &amp; APIs
+        <span class="badge-ai">CFG</span>
       </button>
     </nav>
 
@@ -959,6 +959,73 @@
           </div>
         </div>
       </div>
+
+      <!-- Integração LinkedIn (Administração, Tokens & OAuth) -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div>
+            <h3 class="card-title" style="margin-bottom:4px;">Integração LinkedIn (Credenciais, Tokens &amp; OAuth 2.0)</h3>
+            <p style="font-size:13px; color:#94a3b8; margin:0;">Configure e renove tokens da Company Page direto por aqui — salvo no volume persistente <code>/app/data</code> com renovação automática.</p>
+          </div>
+          <span id="li-conn-badge" style="font-size:12px; font-weight:700; padding:6px 12px; border-radius:999px; background:rgba(148,163,184,0.15); color:#94a3b8;">Não testado</span>
+        </div>
+
+        <div class="two-col-layout">
+          <div>
+            <div class="field-group">
+              <label>LINKEDIN_CLIENT_ID</label>
+              <input type="text" id="li-client-id" class="input-field" placeholder="77ow1venbjuuqo" />
+            </div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>LINKEDIN_CLIENT_SECRET (para OAuth &amp; Auto-Refresh)</span>
+                <span id="li-secret-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <input type="password" id="li-client-secret" class="input-field" placeholder="Deixe vazio para manter o secret atual" autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label>LINKEDIN_ORG_ID (Company Page)</label>
+              <input type="text" id="li-org-id" class="input-field" placeholder="106355456" />
+            </div>
+            <div class="field-group">
+              <label>LINKEDIN_PERSON_URN</label>
+              <input type="text" id="li-person-urn" class="input-field" placeholder="urn:li:person:..." />
+            </div>
+          </div>
+
+          <div>
+            <div class="field-group">
+              <label>LINKEDIN_API_VERSION</label>
+              <input type="text" id="li-api-version" class="input-field" placeholder="202604" />
+            </div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>LINKEDIN_ACCESS_TOKEN</span>
+                <span id="li-access-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <input type="password" id="li-access-token" class="input-field" placeholder="AQV... (deixe vazio para manter o token atual)" autocomplete="off" />
+            </div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>LINKEDIN_REFRESH_TOKEN</span>
+                <span id="li-refresh-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <input type="password" id="li-refresh-token" class="input-field" placeholder="AQV... (deixe vazio para manter o refresh token atual)" autocomplete="off" />
+            </div>
+            <div class="field-group" style="font-size:12px; color:#94a3b8;">
+              Redirect URI para o LinkedIn Developers: <code id="li-redirect-uri">https://corp.visionai.com.br/api/linkedin/oauth/callback</code>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+          <button class="btn-primary" onclick="saveLinkedInConfigAction()">💾 Salvar Config LinkedIn</button>
+          <button class="btn-secondary" onclick="testLinkedInAction()">⚡ Testar Conexão LinkedIn</button>
+          <button class="btn-secondary" onclick="refreshLinkedInTokenAction()">🔄 Renovar Access Token</button>
+          <a id="li-oauth-btn" href="#" class="btn-secondary" style="text-decoration:none; display:inline-flex; align-items:center;">🔗 Reconectar via OAuth LinkedIn</a>
+        </div>
+        <div id="li-test-result" style="margin-top:12px; font-size:13px; color:#94a3b8;"></div>
+      </div>
     </section>
 
   </main>
@@ -967,6 +1034,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=438"></script>
+<script src="/static/app.js?v=439"></script>
 </body>
 </html>

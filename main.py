@@ -10,7 +10,7 @@ from datetime import datetime
 from functools import wraps
 
 from fastapi import FastAPI, Request, Depends, HTTPException, Body, UploadFile, File
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from pydantic import BaseModel
@@ -201,6 +201,16 @@ class AITestPayload(BaseModel):
     model_id: str
     api_key: Optional[str] = None
 
+class LinkedInConfigPayload(BaseModel):
+    client_id: Optional[str] = None
+    client_secret: Optional[str] = None
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    org_id: Optional[str] = None
+    person_urn: Optional[str] = None
+    api_version: Optional[str] = None
+    sync_env: Optional[bool] = True
+
 # ── Auth routes ─────────────────────────────────────────────────────────────
 @app.post("/api/auth/login")
 async def login(payload: LoginPayload, request: Request):
@@ -267,6 +277,51 @@ async def update_ai_config(payload: AIConfigPayload, _: bool = Depends(require_a
 @app.post("/api/ai/test")
 async def test_ai_model(payload: AITestPayload, _: bool = Depends(require_auth)):
     return ai.gateway.test_model(payload.model_id, api_key_override=payload.api_key)
+
+# ── LinkedIn Admin Configuration & OAuth ────────────────────────────────────
+def _linkedin_redirect_uri(request: Request) -> str:
+    public_url = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
+    if public_url:
+        return f"{public_url}/api/linkedin/oauth/callback"
+    return str(request.base_url).rstrip("/") + "/api/linkedin/oauth/callback"
+
+@app.get("/api/linkedin/config")
+async def get_linkedin_config(request: Request, _: bool = Depends(require_auth)):
+    redirect_uri = _linkedin_redirect_uri(request)
+    return {
+        "ok": True,
+        "config": li.get_public_config(),
+        "oauth_redirect_uri": redirect_uri,
+        "oauth_authorize_url": li.get_oauth_authorize_url(redirect_uri),
+    }
+
+@app.post("/api/linkedin/config")
+async def update_linkedin_config(payload: LinkedInConfigPayload, _: bool = Depends(require_auth)):
+    updates = payload.model_dump(exclude_none=True)
+    sync_env = bool(updates.pop("sync_env", True))
+    saved = li.save_config(updates, sync_env=sync_env)
+    return {
+        "ok": True,
+        "message": "Configurações do LinkedIn salvas no volume persistente (/app/data) e aplicadas em tempo real!",
+        "config": saved,
+    }
+
+@app.post("/api/linkedin/test")
+async def test_linkedin_connection(_: bool = Depends(require_auth)):
+    return li.test_connection()
+
+@app.post("/api/linkedin/refresh-token")
+async def refresh_linkedin_token(_: bool = Depends(require_auth)):
+    return li.refresh_access_token()
+
+@app.get("/api/linkedin/oauth/callback")
+async def linkedin_oauth_callback(request: Request, code: Optional[str] = None, error: Optional[str] = None):
+    if error or not code:
+        return RedirectResponse(url=f"/ai-settings?linkedin_error={error or 'missing_code'}")
+    res = li.exchange_oauth_code(code, _linkedin_redirect_uri(request))
+    if res.get("ok"):
+        return RedirectResponse(url="/ai-settings?linkedin=connected")
+    return RedirectResponse(url="/ai-settings?linkedin_error=exchange_failed")
 
 # ── Dashboard ───────────────────────────────────────────────────────────────
 @app.get("/api/dashboard")

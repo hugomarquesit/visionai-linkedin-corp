@@ -144,6 +144,20 @@ class AIConfig(Base):
     gemini_api_key = Column(Text, default="")
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
+
+class LinkedInConfig(Base):
+    __tablename__ = "linkedin_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(String, default="")
+    client_secret = Column(Text, default="")
+    access_token = Column(Text, default="")
+    refresh_token = Column(Text, default="")
+    org_id = Column(String, default="106355456")
+    person_urn = Column(String, default="urn:li:person:7y8dp014B6")
+    api_version = Column(String, default="202604")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
 def init_db():
     try:
         Base.metadata.create_all(bind=engine)
