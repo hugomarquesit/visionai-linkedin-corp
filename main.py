@@ -337,10 +337,23 @@ def get_org(_: bool = Depends(require_auth)):
 def get_followers(_: bool = Depends(require_auth)):
     count = li.get_follower_count()
     stats = li.get_follower_statistics()
-    ai_analysis = ai.analyze_followers(stats.get("data", {})) if stats.get("ok") else ""
+    stats_data = stats.get("data", {}) if stats.get("ok") else {}
+    total_count = count.get("data", {}).get("firstDegreeSize", 0) if count.get("ok") else 0
+    if not total_count and stats_data.get("elements"):
+        el = stats_data["elements"][0]
+        for bucket_key in ("followerCountsByStaffCountRange", "followerCountsByIndustry", "followerCountsByFunction"):
+            buckets = el.get(bucket_key) or []
+            if buckets:
+                total_count = sum(
+                    (b.get("followerCounts", {}).get("organicFollowerCount", 0) + b.get("followerCounts", {}).get("paidFollowerCount", 0))
+                    for b in buckets
+                )
+                if total_count:
+                    break
+    ai_analysis = ai.analyze_followers(stats_data) if stats.get("ok") else ""
     return {
-        "count": count.get("data", {}).get("firstDegreeSize", 0) if count.get("ok") else 0,
-        "statistics": stats.get("data", {}) if stats.get("ok") else {},
+        "count": total_count,
+        "statistics": stats_data,
         "ai_analysis": ai_analysis,
     }
 

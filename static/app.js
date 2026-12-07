@@ -64,13 +64,16 @@ async function apiFetch(path, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ RADAR DE TENDÊNCIAS DA WEB & RECURSOS AVANÇADOS
 let cachedWebTrends = [];
+let isLoadingWebTrends = false;
 let cachedExtractedPosts = [];
 let currentSourceUrl = '';
 
 async function loadWebTrends(query = '', forceRefresh = false) {
+  if (isLoadingWebTrends) return;
   const container = $('web-trends-panel-container') || $('web-trends-container');
   const btn = $('btn-fetch-web-trends-panel') || $('btn-fetch-web-trends');
   if (!container) return;
+  isLoadingWebTrends = true;
 
   if (btn) {
     btn.disabled = true;
@@ -102,6 +105,8 @@ async function loadWebTrends(query = '', forceRefresh = false) {
       btn.innerHTML = '🌐 Varredura Nova na Web';
     }
     container.innerHTML = '<div class="empty-state"><p>Erro de conexão ao buscar notícias.</p></div>';
+  } finally {
+    isLoadingWebTrends = false;
   }
 }
 
@@ -695,7 +700,8 @@ function switchTab(tab) {
   // Lazy load on visit
   if (tab === 'analytics') loadAnalytics();
   if (tab === 'followers') loadFollowers();
-  if (tab === 'org') loadOrg();
+  if (tab === 'org') { loadOrg(); loadBrandDNASettings(); }
+  if (tab === 'calendar') loadScheduledPosts();
   if (tab === 'profile') loadProfile();
   if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); }
   if (tab === 'studio') loadAutoTopics();

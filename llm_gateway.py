@@ -769,14 +769,26 @@ class LLMGateway:
             raise RuntimeError("NVIDIA API retornou lista de choices vazia.")
 
         msg = choices[0].get("message") or {}
-        content = msg.get("content") or ""
-        # Some reasoning models return only reasoning_content if max_tokens ran out
-        if not content and msg.get("reasoning_content"):
-            content = msg.get("reasoning_content") or ""
+        content = strip_thinking_tags(msg.get("content") or "")
+
+        # Never leak raw reasoning_content to the UI; if thinking exhausted max_tokens, retry once with thinking disabled.
+        if not content and payload.get("chat_template_kwargs", {}).get("enable_thinking"):
+            retry_payload = {
+                **payload,
+                "chat_template_kwargs": {"enable_thinking": False},
+            }
+            retry_payload.pop("reasoning_budget", None)
+            r2 = requests.post(NVIDIA_CHAT_URL, headers=headers, json=retry_payload, timeout=timeout)
+            if r2.status_code == 200:
+                c2 = (r2.json().get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                content = strip_thinking_tags(c2)
+
+        if not content:
+            raise RuntimeError(f"Modelo {model_id} retornou content vazio (reasoning consumiu tokens).")
 
         self.last_used_provider = "nvidia"
         self.last_used_model = model_id
-        return strip_thinking_tags(content)
+        return content
 
     # ── Gemini Text Adapter ──────────────────────────────────────────────────
     def _call_gemini_text(

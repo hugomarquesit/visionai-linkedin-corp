@@ -289,17 +289,17 @@ class GeminiStudio:
 
     def analyze_analytics(self, analytics_data: dict) -> str:
         prompt = (
-            f"Analise estas métricas de LinkedIn B2B e gere recomendações executivas acionáveis em PT-BR.\n"
+            f"Analise estas métricas de LinkedIn B2B e gere recomendações executivas acionáveis em PT-BR (máximo 5 tópicos curtos).\n"
             f"{self._brand_context()}\nDADOS:\n{json.dumps(analytics_data, ensure_ascii=False)[:4000]}"
         )
-        return self._ask_text(prompt, temperature=0.5, tier="fast")
+        return self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=3072)
 
     def analyze_followers(self, follower_data: dict) -> str:
         prompt = (
-            f"Analise o perfil demográfico de seguidores desta página LinkedIn B2B em PT-BR.\n"
+            f"Analise o perfil demográfico de seguidores desta página LinkedIn B2B em PT-BR (máximo 5 tópicos curtos).\n"
             f"{self._brand_context()}\nSEGUIDORES:\n{json.dumps(follower_data, ensure_ascii=False)[:4000]}"
         )
-        return self._ask_text(prompt, temperature=0.5, tier="fast")
+        return self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=3072)
 
     def generate_content_strategy(self, kpis: dict, period_days: int = 30) -> dict:
         prompt = (
@@ -314,10 +314,10 @@ class GeminiStudio:
 
     def generate_dashboard_insight(self, summary: dict) -> str:
         prompt = (
-            "Em até 3 frases objetivas em PT-BR, destaque o principal insight executivo e a próxima ação "
+            "Em até 3 frases objetivas em Português do Brasil, destaque o principal insight executivo e a próxima ação "
             f"para estes KPIs de LinkedIn: {json.dumps(summary.get('kpis', {}), ensure_ascii=False)}"
         )
-        return self._ask_text(prompt, temperature=0.4, tier="fast", max_tokens=280)
+        return self._ask_text(prompt, temperature=0.4, tier="fast", max_tokens=600)
 
     def analyze_single_post(self, post_content: str, post_metrics: Optional[dict] = None) -> str:
         prompt = (
@@ -338,7 +338,16 @@ class GeminiStudio:
 
     # ── Web Trends & Academic Papers ─────────────────────────────────────────
     def fetch_web_trends(self, query: Optional[str] = None, force_refresh: bool = False) -> dict:
+        def _is_valid_trend(item: dict) -> bool:
+            title = str(item.get("title") or "").strip()
+            summary = str(item.get("summary") or "").strip()
+            return len(title) >= 8 and title not in {"...", "Título"} and summary != "..."
+
         with db_session() as db:
+            # Purge any placeholder rows previously persisted
+            db.query(WebTrendItem).filter(WebTrendItem.title.in_(["...", ""])).delete(synchronize_session=False)
+            db.commit()
+
             if not force_refresh:
                 existing = (
                     db.query(WebTrendItem)
@@ -352,28 +361,31 @@ class GeminiStudio:
 
             focus = f" sobre '{query}'" if query else " sobre IA Corporativa, Edge AI, Visão Computacional e EdTech"
             prompt = (
-                f"Pesquise 6 notícias/tendências B2B recentes{focus} relevantes para o público abaixo:\n"
+                f"Com base nas notícias reais coletadas acima, sintetize 6 tendências B2B concretas em Português do Brasil{focus} para o público abaixo.\n"
                 f"{self._brand_context()}\n"
-                'Responda APENAS um array JSON: [{"title": "...", "category": "...", "summary": "...", '
-                '"impact_b2b": "...", "suggested_topic": "...", "source_url": "https://..."}]'
+                "REGRAS: NUNCA retorne '...' ou placeholders. Use títulos, resumos e URLs reais das notícias.\n"
+                'Responda APENAS um array JSON com objetos contendo as chaves: "title", "category", "summary", "impact_b2b", "suggested_topic", "source_url".'
             )
             raw = self._ask_search(prompt, temperature=0.5, search_query=query or "Inteligencia Artificial B2B Edge AI")
             parsed = parse_llm_json(raw, expect="array") or []
 
             saved_items: List[dict] = []
             for item in parsed[:8]:
-                if not isinstance(item, dict) or not item.get("title"):
+                if not isinstance(item, dict) or not _is_valid_trend(item):
                     continue
                 exists = db.query(WebTrendItem).filter(WebTrendItem.title == item["title"]).first()
                 if exists:
                     continue
+                src_url = str(item.get("source_url") or "").strip()
+                if src_url == "https://...":
+                    src_url = ""
                 row = WebTrendItem(
                     title=str(item.get("title", ""))[:250],
                     category=str(item.get("category", "Mercado IA"))[:80],
                     summary=str(item.get("summary", "")),
                     impact_b2b=str(item.get("impact_b2b", "")),
                     suggested_topic=str(item.get("suggested_topic") or item.get("title", "")),
-                    source_url=str(item.get("source_url") or ""),
+                    source_url=src_url,
                     used=False,
                 )
                 db.add(row)

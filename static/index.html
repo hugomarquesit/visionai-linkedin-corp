@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VisionAI — LinkedIn Corporate Manager</title>
   <meta name="description" content="Painel de gestão corporativa do LinkedIn da VisionAi — Multi-Model AI Studio" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050811'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-weight='900' font-size='36' fill='%239EFF00'%3EV%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -925,7 +926,7 @@
               <span id="nv-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
             </label>
             <div style="display:flex; gap:8px;">
-              <input type="password" id="ai-nvidia-key" class="input-field" placeholder="nvapi-... (deixe vazio para manter a chave atual)" autocomplete="off" style="flex:1;" />
+              <input type="password" id="ai-nvidia-key" name="nv-api-key-field" class="input-field" placeholder="nvapi-... (deixe vazio para manter a chave atual)" autocomplete="new-password" style="flex:1;" />
               <button type="button" class="btn-secondary" id="btn-clear-nv-key" onclick="clearProviderKeyAction('nvidia')" title="Remover chave NVIDIA e desativar seus modelos" style="white-space:nowrap;">Desativar</button>
             </div>
           </div>
@@ -936,7 +937,7 @@
               <span id="gm-key-status" style="font-size:11px; font-weight:700; color:#94a3b8;">Verificando...</span>
             </label>
             <div style="display:flex; gap:8px;">
-              <input type="password" id="ai-gemini-key" class="input-field" placeholder="AIza... (deixe vazio para manter a chave atual)" autocomplete="off" style="flex:1;" />
+              <input type="password" id="ai-gemini-key" name="gm-api-key-field" class="input-field" placeholder="AIza... (deixe vazio para manter a chave atual)" autocomplete="new-password" style="flex:1;" />
               <button type="button" class="btn-secondary" id="btn-clear-gm-key" onclick="clearProviderKeyAction('gemini')" title="Remover chave Gemini e desativar todos os modelos Gemini" style="white-space:nowrap;">Desativar</button>
             </div>
           </div>
@@ -981,7 +982,7 @@
                 <span>LINKEDIN_CLIENT_SECRET (para OAuth &amp; Auto-Refresh)</span>
                 <span id="li-secret-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
               </label>
-              <input type="password" id="li-client-secret" class="input-field" placeholder="Deixe vazio para manter o secret atual" autocomplete="off" />
+              <input type="password" id="li-client-secret" name="li-secret-field" class="input-field" placeholder="Deixe vazio para manter o secret atual" autocomplete="new-password" />
             </div>
             <div class="field-group">
               <label>LINKEDIN_ORG_ID (Company Page)</label>
@@ -1003,14 +1004,14 @@
                 <span>LINKEDIN_ACCESS_TOKEN</span>
                 <span id="li-access-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
               </label>
-              <input type="password" id="li-access-token" class="input-field" placeholder="AQV... (deixe vazio para manter o token atual)" autocomplete="off" />
+              <input type="password" id="li-access-token" name="li-access-field" class="input-field" placeholder="AQV... (deixe vazio para manter o token atual)" autocomplete="new-password" />
             </div>
             <div class="field-group">
               <label style="display:flex; justify-content:space-between;">
                 <span>LINKEDIN_REFRESH_TOKEN</span>
                 <span id="li-refresh-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
               </label>
-              <input type="password" id="li-refresh-token" class="input-field" placeholder="AQV... (deixe vazio para manter o refresh token atual)" autocomplete="off" />
+              <input type="password" id="li-refresh-token" name="li-refresh-field" class="input-field" placeholder="AQV... (deixe vazio para manter o refresh token atual)" autocomplete="new-password" />
             </div>
             <div class="field-group" style="font-size:12px; color:#94a3b8;">
               Redirect URI para o LinkedIn Developers: <code id="li-redirect-uri">https://corp.visionai.com.br/api/linkedin/oauth/callback</code>
@@ -1034,6 +1035,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=440"></script>
+<script src="/static/app.js?v=441"></script>
 </body>
 </html>
