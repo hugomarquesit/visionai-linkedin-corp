@@ -275,7 +275,7 @@ async def update_ai_config(payload: AIConfigPayload, _: bool = Depends(require_a
     }
 
 @app.post("/api/ai/test")
-async def test_ai_model(payload: AITestPayload, _: bool = Depends(require_auth)):
+def test_ai_model(payload: AITestPayload, _: bool = Depends(require_auth)):
     return ai.gateway.test_model(payload.model_id, api_key_override=payload.api_key)
 
 # ── LinkedIn Admin Configuration & OAuth ────────────────────────────────────
@@ -307,11 +307,11 @@ async def update_linkedin_config(payload: LinkedInConfigPayload, _: bool = Depen
     }
 
 @app.post("/api/linkedin/test")
-async def test_linkedin_connection(_: bool = Depends(require_auth)):
+def test_linkedin_connection(_: bool = Depends(require_auth)):
     return li.test_connection()
 
 @app.post("/api/linkedin/refresh-token")
-async def refresh_linkedin_token(_: bool = Depends(require_auth)):
+def refresh_linkedin_token(_: bool = Depends(require_auth)):
     return li.refresh_access_token()
 
 @app.get("/api/linkedin/oauth/callback")
@@ -323,51 +323,38 @@ async def linkedin_oauth_callback(request: Request, code: Optional[str] = None, 
         return RedirectResponse(url="/ai-settings?linkedin=connected")
     return RedirectResponse(url="/ai-settings?linkedin_error=exchange_failed")
 
-# ── Dashboard ───────────────────────────────────────────────────────────────
 @app.get("/api/dashboard")
-async def dashboard(_: bool = Depends(require_auth)):
+def dashboard(_: bool = Depends(require_auth)):
     summary = li.get_dashboard_summary()
-    # Gemini gera insight executivo sobre os dados
-    insight = ai.generate_dashboard_insight(summary)
-    summary["ai_insight"] = insight
+    summary["ai_insight"] = ai.generate_dashboard_insight(summary)
     return summary
 
-# ── Organização ─────────────────────────────────────────────────────────────
 @app.get("/api/org")
-async def get_org(_: bool = Depends(require_auth)):
-    org = li.get_org_info()
-    admins = li.get_org_admins()
-    return {"org": org, "admins": admins}
+def get_org(_: bool = Depends(require_auth)):
+    return {"org": li.get_org_info(), "admins": li.get_org_admins()}
 
-# ── Seguidores ──────────────────────────────────────────────────────────────
 @app.get("/api/followers")
-async def get_followers(_: bool = Depends(require_auth)):
+def get_followers(_: bool = Depends(require_auth)):
     count = li.get_follower_count()
     stats = li.get_follower_statistics()
-    # Gemini analisa o perfil dos seguidores
-    ai_analysis = ""
-    if stats.get("ok"):
-        ai_analysis = ai.analyze_followers(stats.get("data", {}))
+    ai_analysis = ai.analyze_followers(stats.get("data", {})) if stats.get("ok") else ""
     return {
         "count": count.get("data", {}).get("firstDegreeSize", 0) if count.get("ok") else 0,
         "statistics": stats.get("data", {}) if stats.get("ok") else {},
         "ai_analysis": ai_analysis,
     }
 
-# ── Analytics ───────────────────────────────────────────────────────────────
 @app.get("/api/analytics")
-async def get_analytics(_: bool = Depends(require_auth)):
+def get_analytics(_: bool = Depends(require_auth)):
     stats = li.get_share_statistics_last_12m()
     data = stats.get("data", {}) if stats.get("ok") else {}
-    # Gemini gera insights sobre os analytics
-    ai_insights = ai.analyze_analytics(data)
     return {
         "raw": data,
-        "ai_insights": ai_insights,
+        "ai_insights": ai.analyze_analytics(data),
     }
 
 @app.get("/api/analytics/profile")
-async def get_profile_analytics(_: bool = Depends(require_auth)):
+def get_profile_analytics(_: bool = Depends(require_auth)):
     views = li.get_profile_views()
     post_analytics = li.get_member_post_analytics()
     network = li.get_network_size()
@@ -377,9 +364,8 @@ async def get_profile_analytics(_: bool = Depends(require_auth)):
         "network_size": network.get("data", {}).get("firstDegreeSize", 0) if network.get("ok") else 0,
     }
 
-# ── Posts ───────────────────────────────────────────────────────────────────
 @app.post("/api/posts")
-async def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
+def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
     if payload.draft:
         result = li.create_org_post_draft(payload.text)
     else:
@@ -427,8 +413,9 @@ async def update_brand_dna(payload: BrandDNAPayload, _: bool = Depends(require_a
         db.commit()
     return {"ok": True, "message": "Brand DNA atualizado e persistido com sucesso no banco de dados"}
 
+@app.post("/api/ai/regenerate-media")
 @app.post("/api/gemini/regenerate-media")
-async def regenerate_media(payload: RegenerateMediaPayload, _: bool = Depends(require_auth)):
+def regenerate_media(payload: RegenerateMediaPayload, _: bool = Depends(require_auth)):
     result = ai.regenerate_media_from_revised_text(
         revised_text=payload.revised_text,
         media_type=payload.media_type or "image",
@@ -456,9 +443,9 @@ async def upload_custom_media(file: UploadFile = File(...), _: bool = Depends(re
         "size_bytes": len(contents)
     }
 
-# ── Gemini — Geração de Posts ───────────────────────────────────────────────
+@app.get("/api/ai/auto-topics")
 @app.get("/api/gemini/auto-topics")
-async def gemini_auto_topics(category: Optional[str] = None, refresh: bool = False, _: bool = Depends(require_auth)):
+def gemini_auto_topics(category: Optional[str] = None, refresh: bool = False, _: bool = Depends(require_auth)):
     """Retorna sugestões de tópicos baseados no site da VisionAI (https://visionai.com.br/#servicos)."""
     topics = ai.get_auto_topics(category=category, force_refresh=refresh)
     return {"topics": topics, "model": ai.model, "category": category}
@@ -492,8 +479,9 @@ async def delete_post_draft(draft_id: int, _: bool = Depends(require_auth)):
         db.commit()
         return {"ok": True, "message": "Rascunho excluído com sucesso"}
 
+@app.post("/api/ai/generate-post")
 @app.post("/api/gemini/generate-post")
-async def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(require_auth)):
+def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(require_auth)):
     result = ai.generate_post(
         payload.topic,
         payload.format_type,
@@ -527,42 +515,36 @@ async def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(r
 
     return result
 
+@app.post("/api/ai/review-post")
 @app.post("/api/gemini/review-post")
-async def gemini_review_post(payload: ReviewPostPayload, _: bool = Depends(require_auth)):
-    result = ai.review_post(payload.draft)
-    return result
+def gemini_review_post(payload: ReviewPostPayload, _: bool = Depends(require_auth)):
+    return ai.review_post(payload.draft)
 
+@app.post("/api/ai/analyze-post")
 @app.post("/api/gemini/analyze-post")
-async def gemini_analyze_post(payload: AnalyzeSinglePostPayload, _: bool = Depends(require_auth)):
-    result = ai.analyze_single_post(payload.content, payload.metrics)
-    return {"analysis": result, "model": ai.model}
+def gemini_analyze_post(payload: AnalyzeSinglePostPayload, _: bool = Depends(require_auth)):
+    return {"analysis": ai.analyze_single_post(payload.content, payload.metrics), "model": ai.model}
 
-# ── Gemini — Estratégia ─────────────────────────────────────────────────────
+@app.post("/api/ai/content-strategy")
 @app.post("/api/gemini/content-strategy")
-async def gemini_content_strategy(payload: ContentStrategyPayload, _: bool = Depends(require_auth)):
-    # Pega KPIs actuais para contexto
-    summary = li.get_dashboard_summary()
-    kpis = summary.get("kpis", {})
-    result = ai.generate_content_strategy(kpis, payload.period_days)
-    return result
+def gemini_content_strategy(payload: ContentStrategyPayload, _: bool = Depends(require_auth)):
+    kpis = li.get_dashboard_summary().get("kpis", {})
+    return ai.generate_content_strategy(kpis, payload.period_days)
 
-# ── Gemini — Hashtags ───────────────────────────────────────────────────────
+@app.post("/api/ai/hashtags")
 @app.post("/api/gemini/hashtags")
-async def gemini_hashtags(payload: HashtagPayload, _: bool = Depends(require_auth)):
-    hashtags = ai.generate_hashtags(payload.topic, payload.count)
-    return {"hashtags": hashtags, "topic": payload.topic, "model": ai.model}
+def gemini_hashtags(payload: HashtagPayload, _: bool = Depends(require_auth)):
+    return {"hashtags": ai.generate_hashtags(payload.topic, payload.count), "topic": payload.topic, "model": ai.model}
 
-# ── Gemini — Analytics AI ───────────────────────────────────────────────────
+@app.post("/api/ai/analyze-analytics")
 @app.post("/api/gemini/analyze-analytics")
-async def gemini_analyze_analytics(payload: AnalyticsAIPayload, _: bool = Depends(require_auth)):
-    result = ai.analyze_analytics(payload.analytics_data)
-    return {"insights": result, "model": ai.model}
+def gemini_analyze_analytics(payload: AnalyticsAIPayload, _: bool = Depends(require_auth)):
+    return {"insights": ai.analyze_analytics(payload.analytics_data), "model": ai.model}
 
-# ── Gemini — Seguidores AI ──────────────────────────────────────────────────
+@app.post("/api/ai/analyze-followers")
 @app.post("/api/gemini/analyze-followers")
-async def gemini_analyze_followers(payload: AnalyticsAIPayload, _: bool = Depends(require_auth)):
-    result = ai.analyze_followers(payload.analytics_data)
-    return {"insights": result, "model": ai.model}
+def gemini_analyze_followers(payload: AnalyticsAIPayload, _: bool = Depends(require_auth)):
+    return {"insights": ai.analyze_followers(payload.analytics_data), "model": ai.model}
 
 # ── Novas Pydantic Models ───────────────────────────────────────────────────
 class GenerateCarouselPayload(BaseModel):
@@ -629,27 +611,26 @@ def scheduled_posts_worker():
 
 threading.Thread(target=scheduled_posts_worker, daemon=True).start()
 
-# ── Gemini — Web Trends, Trending Papers, Carousel & Document Parsing ────────────────────────
+@app.get("/api/ai/web-trends")
 @app.get("/api/gemini/web-trends")
-async def gemini_web_trends(query: Optional[str] = None, refresh: bool = False, _: bool = Depends(require_auth)):
-    """Retorna tendências e notícias em tempo real sobre o setor salvas no banco SQLite."""
+def gemini_web_trends(query: Optional[str] = None, refresh: bool = False, _: bool = Depends(require_auth)):
     trends = ai.fetch_web_trends(query, force_refresh=refresh)
     return {"ok": True, **trends, "model": ai.model}
 
+@app.get("/api/ai/trending-papers")
 @app.get("/api/gemini/trending-papers")
-async def gemini_trending_papers(query: Optional[str] = None, _: bool = Depends(require_auth)):
-    """Busca pesquisas acadêmicas e papers em alta no HuggingFace Papers / ArXiv."""
-    papers = ai.fetch_huggingface_trending_papers(query=query)
-    return papers
+def gemini_trending_papers(query: Optional[str] = None, _: bool = Depends(require_auth)):
+    return ai.fetch_huggingface_trending_papers(query=query)
 
+@app.post("/api/ai/web-trends/mark-used")
 @app.post("/api/gemini/web-trends/mark-used")
-async def gemini_mark_trend_used(payload: MarkTrendUsedPayload, _: bool = Depends(require_auth)):
-    """Marca uma tendência como usada no banco SQLite para ocultá-la das listagens."""
+def gemini_mark_trend_used(payload: MarkTrendUsedPayload, _: bool = Depends(require_auth)):
     marked = ai.mark_trend_used(payload.trend_id, payload.topic)
     return {"ok": True, "marked": marked}
 
+@app.post("/api/ai/generate-carousel")
 @app.post("/api/gemini/generate-carousel")
-async def gemini_generate_carousel(payload: GenerateCarouselPayload, _: bool = Depends(require_auth)):
+def gemini_generate_carousel(payload: GenerateCarouselPayload, _: bool = Depends(require_auth)):
     """Gera um carrossel em PDF multi-slide corporativo para o LinkedIn respeitando todas as regras de tom, estilo e marca."""
     try:
         res = ai.generate_carousel_pdf(

@@ -79,7 +79,7 @@ async function loadWebTrends(query = '', forceRefresh = false) {
   container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Buscando notícias reais na web e sintetizando insights B2B com o modelo de IA ativo...</p></div>';
 
   try {
-    let url = '/api/gemini/web-trends?';
+    let url = '/api/ai/web-trends?';
     if (query) url += `query=${encodeURIComponent(query)}&`;
     if (forceRefresh) url += `refresh=true&`;
 
@@ -156,7 +156,7 @@ async function loadHuggingFacePapersAction(query = '') {
   container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Buscando Papers no HuggingFace / ArXiv e gerando prévia do PDF em PT-BR...</p></div>';
 
   try {
-    const url = `/api/gemini/trending-papers${query ? '?query=' + encodeURIComponent(query) : ''}`;
+    const url = `/api/ai/trending-papers${query ? '?query=' + encodeURIComponent(query) : ''}`;
     const { ok, data } = await apiFetch(url);
     if (ok && data.papers && Array.isArray(data.papers) && data.papers.length > 0) {
       cachedWebTrends = data.papers.map(p => ({
@@ -225,7 +225,7 @@ async function generatePostFromTrend(idx) {
   }
 
   // Marca no banco SQLite como usado para não repetir
-  apiFetch('/api/gemini/web-trends/mark-used', {
+  apiFetch('/api/ai/web-trends/mark-used', {
     method: 'POST',
     body: JSON.stringify({ trend_id: item.id, topic: item.suggested_topic || item.title })
   });
@@ -338,11 +338,11 @@ async function generateCarouselPdfAction() {
   }
 
   if (previewArea) {
-    previewArea.innerHTML = `<div class="empty-state" style="padding:40px 20px;"><div class="empty-icon" style="animation:spin 1s linear infinite;font-size:36px;margin-bottom:12px;">📄</div><p style="font-weight:700;color:#9EFF00;font-size:16px;margin-bottom:6px;">Gemini está construindo o seu carrossel em PDF e a legenda executiva do post...</p><p style="font-size:13px;color:#94a3b8;">${webResearch ? 'Pesquisando dados inéditos na web via Google Search Grounding...' : 'Gerando fotografias reais com bounding boxes Edge AI e layout corporativo (10-15s)...'}</p></div>`;
+    previewArea.innerHTML = `<div class="empty-state" style="padding:40px 20px;"><div class="empty-icon" style="animation:spin 1s linear infinite;font-size:36px;margin-bottom:12px;">📄</div><p style="font-weight:700;color:#9EFF00;font-size:16px;margin-bottom:6px;">A IA está construindo o seu carrossel em PDF e a legenda executiva do post...</p><p style="font-size:13px;color:#94a3b8;">${webResearch ? 'Pesquisando dados inéditos ao vivo na web...' : 'Gerando imagens e layout corporativo em PDF (10-25s)...'}</p></div>`;
   }
 
   try {
-    const { ok, data } = await apiFetch('/api/gemini/generate-carousel', {
+    const { ok, data } = await apiFetch('/api/ai/generate-carousel', {
       method: 'POST',
       body: JSON.stringify({
         topic: topic,
@@ -429,7 +429,7 @@ async function generateCarouselPdfAction() {
       }
       showToast('Carrossel PDF criado com sucesso!', 'success');
     } else {
-      const errMsg = data && data.detail ? escapeHtml(data.detail) : 'Ocorreu uma falha no modelo Gemini. Tente novamente.';
+      const errMsg = data && data.detail ? escapeHtml(data.detail) : 'Ocorreu uma falha no modelo de IA ativo. Tente novamente.';
       if (previewArea) {
         previewArea.innerHTML = `<div class="card mb-3" style="text-align:center;border:1px solid #ef4444;background:rgba(239,68,68,0.1);padding:24px;"><div class="empty-icon" style="font-size:32px;margin-bottom:8px;">⚠️</div><h4 style="color:#f87171;margin-bottom:6px;">Erro ao Gerar Carrossel em PDF</h4><p style="font-size:13px;color:#cbd5e1;">${errMsg}</p></div>`;
       }
@@ -722,7 +722,7 @@ function switchStudio(panel) {
 // ═══════════════════════════════════════════════════════ DASHBOARD
 
 async function loadDashboard() {
-  $('ai-insight-text').textContent = 'A gerar insight com Gemini 3.5-flash...';
+  $('ai-insight-text').textContent = 'A gerar insight executivo com o modelo de IA ativo...';
   ['kpi-followers','kpi-impressions','kpi-likes','kpi-comments','kpi-engagement']
     .forEach(id => { if($(id)) $(id).textContent = '…'; });
 
@@ -780,7 +780,7 @@ function chartOptions() {
 // ═══════════════════════════════════════════════════════ ANALYTICS
 
 async function loadAnalytics() {
-  $('analytics-ai-text').textContent = 'A gerar análise com Gemini 3.5-flash...';
+  $('analytics-ai-text').textContent = 'A gerar análise de performance com a IA...';
   const { ok, data } = await apiFetch('/api/analytics');
   if (!ok) { showToast('Erro ao carregar analytics', 'error'); return; }
 
@@ -834,7 +834,7 @@ async function loadAnalytics() {
 
 async function loadFollowers() {
   $('total-followers-kpi').textContent = '…';
-  $('followers-ai-text').textContent = 'A analisar seguidores com Gemini 3.5-flash...';
+  $('followers-ai-text').textContent = 'A analisar seguidores com a IA...';
   $('followers-breakdown').innerHTML = '';
 
   const { ok, data } = await apiFetch('/api/followers');
@@ -1026,7 +1026,7 @@ async function loadAutoTopics(forceRefresh = false) {
     chipsContainer.innerHTML = '<span class="chip-loading">🧠 IA analisando os 6 serviços do site visionai.com.br...</span>';
   }
 
-  let url = '/api/gemini/auto-topics';
+  let url = '/api/ai/auto-topics';
   if (forceRefresh) url += '?refresh=true';
 
   const { ok, data } = await apiFetch(url);
@@ -1197,7 +1197,7 @@ function useDraftById(id) {
 }
 window.useDraftById = useDraftById;
 
-// ═══════════════════════════════════════════════════════ GEMINI STUDIO
+// ═══════════════════════════════════════════════════════ AI STUDIO
 
 let currentMediaMode = 'image';
 let currentGeneratedMediaType = 'image';
@@ -1264,7 +1264,7 @@ async function generatePost() {
 
   if (!topic) { showToast('Insira um tema para gerar o post', 'error'); return; }
 
-  setLoading('gen-btn-text', 'gen-spinner', true, webResearch ? 'Pesquisando na web & gerando com Gemini (15-20s)...' : 'A gerar com Gemini (10-15s)...');
+  setLoading('gen-btn-text', 'gen-spinner', true, webResearch ? 'Pesquisando na web & gerando com IA (15-25s)...' : 'A gerar com IA (10-20s)...');
   if ($('gen-actions')) $('gen-actions').classList.add('hidden');
   if ($('gen-meta')) $('gen-meta').classList.add('hidden');
   if ($('live-editor-box')) $('live-editor-box').classList.add('hidden');
@@ -1274,11 +1274,11 @@ async function generatePost() {
 
   if ($('gen-empty-state')) {
     $('gen-empty-state').classList.remove('hidden');
-    $('gen-empty-state').innerHTML = `<div class="empty-icon" style="animation:spin 1s linear infinite">✦</div><p>${webResearch ? 'Pesquisando artigos e dados na web via Google Search...' : 'Gemini está criando o seu texto corporativo e peça visual. Por favor, aguarde...'}</p>`;
+    $('gen-empty-state').innerHTML = `<div class="empty-icon" style="animation:spin 1s linear infinite">✦</div><p>${webResearch ? 'Pesquisando notícias e dados ao vivo na web...' : 'A IA está criando o seu texto corporativo e peça visual. Por favor, aguarde...'}</p>`;
   }
 
   try {
-    const { ok, data } = await apiFetch('/api/gemini/generate-post', {
+    const { ok, data } = await apiFetch('/api/ai/generate-post', {
       method: 'POST',
       body: JSON.stringify({
         topic,
@@ -1323,7 +1323,7 @@ async function generatePost() {
     } else {
       if ($('gen-empty-state')) {
         $('gen-empty-state').classList.remove('hidden');
-        $('gen-empty-state').innerHTML = `<div class="empty-icon">⚠️</div><p>Erro ao gerar post: ${data && data.detail ? escapeHtml(data.detail) : 'Ocorreu uma falha no modelo Gemini. Tente novamente.'}</p>`;
+        $('gen-empty-state').innerHTML = `<div class="empty-icon">⚠️</div><p>Erro ao gerar post: ${data && data.detail ? escapeHtml(data.detail) : 'Ocorreu uma falha no modelo de IA ativo. Tente novamente.'}</p>`;
       }
       showToast('Erro ao gerar post', 'error');
     }
@@ -1424,7 +1424,7 @@ async function regenerateMediaFromText() {
   }
 
   try {
-    const { ok, data } = await apiFetch('/api/gemini/regenerate-media', {
+    const { ok, data } = await apiFetch('/api/ai/regenerate-media', {
       method: 'POST',
       body: JSON.stringify({
         revised_text: revisedText,
@@ -1540,15 +1540,15 @@ async function reviewPost() {
   const draft = $('review-draft').value.trim();
   if (!draft) { showToast('Cole um rascunho para analisar', 'error'); return; }
 
-  setLoading('review-btn-text', 'review-spinner', true, 'A analisar com Gemini...');
-  $('review-output').innerHTML = '<div class="empty-state"><div class="empty-icon" style="animation:spin 1s linear infinite">🔍</div><p>Gemini está a analisar...</p></div>';
+  setLoading('review-btn-text', 'review-spinner', true, 'A analisar com IA...');
+  $('review-output').innerHTML = '<div class="empty-state"><div class="empty-icon" style="animation:spin 1s linear infinite">🔍</div><p>A IA está a analisar o rascunho...</p></div>';
 
-  const { ok, data } = await apiFetch('/api/gemini/review-post', {
+  const { ok, data } = await apiFetch('/api/ai/review-post', {
     method: 'POST',
     body: JSON.stringify({ draft }),
   });
 
-  setLoading('review-btn-text', 'review-spinner', false, '✦ Analisar com Gemini');
+  setLoading('review-btn-text', 'review-spinner', false, '✦ Analisar com IA');
 
   if (!ok) { showToast('Erro na análise', 'error'); return; }
 
@@ -1567,7 +1567,7 @@ async function reviewPost() {
         <ul class="review-list">${(data.improvements || []).map(i => `<li>${i}</li>`).join('')}</ul>
       </div>
       <div class="review-card">
-        <div class="review-section-title">✦ Versão Melhorada pelo Gemini</div>
+        <div class="review-section-title">✦ Versão Melhorada pela IA</div>
         <div class="review-improved">${data.improved_version || '—'}</div>
       </div>
     `;
@@ -1580,9 +1580,9 @@ async function reviewPost() {
 async function generateStrategy() {
   const period = parseInt($('strategy-period').value);
   setLoading('strategy-btn-text', 'strategy-spinner', true, 'A gerar estratégia...');
-  $('strategy-output').innerHTML = '<div class="empty-state"><div class="empty-icon" style="animation:spin 1s linear infinite">📅</div><p>Gemini está a construir o seu plano editorial...</p></div>';
+  $('strategy-output').innerHTML = '<div class="empty-state"><div class="empty-icon" style="animation:spin 1s linear infinite">📅</div><p>A IA está a construir o seu plano editorial...</p></div>';
 
-  const { ok, data } = await apiFetch('/api/gemini/content-strategy', {
+  const { ok, data } = await apiFetch('/api/ai/content-strategy', {
     method: 'POST',
     body: JSON.stringify({ period_days: period }),
   });
@@ -1632,12 +1632,12 @@ async function generateHashtags() {
   setLoading('hashtags-btn-text', 'hashtags-spinner', true, 'A gerar...');
   $('hashtags-output').classList.add('hidden');
 
-  const { ok, data } = await apiFetch('/api/gemini/hashtags', {
+  const { ok, data } = await apiFetch('/api/ai/hashtags', {
     method: 'POST',
     body: JSON.stringify({ topic, count }),
   });
 
-  setLoading('hashtags-btn-text', 'hashtags-spinner', false, '✦ Gerar Hashtags com Gemini');
+  setLoading('hashtags-btn-text', 'hashtags-spinner', false, '✦ Gerar Hashtags com IA');
 
   if (!ok) { showToast('Erro ao gerar hashtags', 'error'); return; }
 

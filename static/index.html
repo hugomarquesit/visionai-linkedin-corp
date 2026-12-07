@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VisionAI — LinkedIn Corporate Manager</title>
-  <meta name="description" content="Painel de gestão corporativa do LinkedIn da VisionAi — powered by Gemini 3.5" />
+  <meta name="description" content="Painel de gestão corporativa do LinkedIn da VisionAi — Multi-Model AI Studio" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -37,7 +37,7 @@
         <span id="login-spinner" class="spinner hidden"></span>
       </button>
     </form>
-    <p class="login-powered">Powered by Gemini 3.5-flash ✦</p>
+    <p class="login-powered">Powered by VisionAI Multi-LLM Gateway ✦</p>
   </div>
 </div>
 
@@ -126,7 +126,7 @@
       <!-- AI Insight Banner -->
       <div class="ai-banner" id="ai-dashboard-insight">
         <div class="ai-banner-icon">✦</div>
-        <div class="ai-banner-text" id="ai-insight-text">A carregar insight do Gemini...</div>
+        <div class="ai-banner-text" id="ai-insight-text">A carregar insight da IA...</div>
       </div>
 
       <!-- KPI Cards -->
@@ -187,7 +187,7 @@
         <!-- Criar post -->
         <div class="card">
           <h3 class="card-title">Novo Post para LinkedIn</h3>
-          <textarea id="post-text" class="textarea" placeholder="Escreva o conteúdo do post aqui... (ou gere com Gemini no Estúdio)" rows="8"></textarea>
+          <textarea id="post-text" class="textarea" placeholder="Escreva o conteúdo do post aqui... (ou gere com IA no Estúdio)" rows="8"></textarea>
           <div class="post-options">
             <select id="post-visibility" class="select-field">
               <option value="PUBLIC">🌍 Público</option>
@@ -199,7 +199,7 @@
             </label>
           </div>
           <div class="btn-row">
-            <button class="btn-secondary" id="open-studio-btn">✦ Criar no Estúdio Gemini</button>
+            <button class="btn-secondary" id="open-studio-btn">✦ Criar no Estúdio IA</button>
             <button class="btn-primary" id="publish-post-btn">Publicar no LinkedIn</button>
           </div>
           <div id="post-result" class="result-box hidden"></div>
@@ -218,11 +218,11 @@
       </div>
     </section>
 
-    <!-- ── ESTÚDIO GEMINI ── -->
+    <!-- ── ESTÚDIO IA ── -->
     <section id="tab-studio" class="tab-section">
       <div class="page-header">
         <div>
-          <h1 class="page-title">Estúdio Criativo Gemini 3.5 ✦</h1>
+          <h1 class="page-title">Estúdio Criativo IA ✦</h1>
           <p class="page-sub">Central inteligente de inteligência artificial para a VisionAI</p>
         </div>
       </div>
@@ -249,7 +249,7 @@
               <span class="topics-sub">Estrutura oficial dos 6 serviços da VisionAI.</span>
             </div>
             <div class="topics-actions-btns">
-              <button class="btn btn-secondary btn-sm" onclick="loadAutoTopics(true)" id="btn-refresh-topics" title="Buscar novos temas do site via Gemini">
+              <button class="btn btn-secondary btn-sm" onclick="loadAutoTopics(true)" id="btn-refresh-topics" title="Buscar novos temas do site via IA">
                 🔄 Buscar Novos Tópicos
               </button>
             </div>
@@ -461,7 +461,7 @@
 
             <div id="gen-meta" class="gen-meta hidden mt-2" style="display:flex; justify-content:space-between; color:#94a3b8; font-size:12px; margin-top:12px;">
               <span id="gen-chars">0 caracteres</span>
-              <span id="gen-model-tag" class="model-tag" style="color:#9EFF00; font-weight:700;">gemini-flash-latest</span>
+              <span id="gen-model-tag" class="model-tag" style="color:#9EFF00; font-weight:700;">modelo ativo</span>
             </div>
           </div>
         </div>
@@ -556,7 +556,7 @@
       <div id="studio-doc-upload" class="studio-panel">
         <div class="card mb-4">
           <h3 class="card-title">📑 Extrair Posts a Partir de Documentos Internos</h3>
-          <p class="text-muted mb-3" style="color:#94a3b8; font-size:13px;">Suba uma proposta comercial, relatório técnico ou PDF da VisionAI para o Gemini transformar o conteúdo em 3 a 5 posts executivos.</p>
+          <p class="text-muted mb-3" style="color:#94a3b8; font-size:13px;">Suba uma proposta comercial, relatório técnico ou PDF da VisionAI para a IA transformar o conteúdo em 3 a 5 posts executivos.</p>
 
           <div class="upload-dropzone" style="border-color:#0055FF; padding:40px; text-align:center;">
             <input type="file" id="doc-panel-file-input" accept=".pdf,.txt,.doc,.docx" style="display:none" />
@@ -581,14 +581,14 @@
         <div class="two-col-layout">
           <div class="card">
             <h3 class="card-title">Rascunho para Rever</h3>
-            <textarea id="review-draft" class="textarea" placeholder="Cole aqui o rascunho do post para o Gemini analisar e melhorar..." rows="10"></textarea>
+            <textarea id="review-draft" class="textarea" placeholder="Cole aqui o rascunho do post para a IA analisar e melhorar..." rows="10"></textarea>
             <button class="btn-ai full-width" id="review-post-btn">
-              <span id="review-btn-text">✦ Analisar com Gemini</span>
+              <span id="review-btn-text">✦ Analisar com IA</span>
               <span id="review-spinner" class="spinner hidden"></span>
             </button>
           </div>
           <div class="card">
-            <h3 class="card-title">Análise do Gemini</h3>
+            <h3 class="card-title">Análise da IA</h3>
             <div id="review-output" class="review-output">
               <div class="empty-state">
                 <div class="empty-icon">🔍</div>
@@ -604,7 +604,7 @@
         <div class="card">
           <div class="strategy-header">
             <div>
-              <h3 class="card-title">Estratégia de Conteúdo com Gemini</h3>
+              <h3 class="card-title">Estratégia de Conteúdo com IA</h3>
               <p class="card-sub">Calendário editorial gerado por IA baseado na performance actual</p>
             </div>
             <div class="strategy-controls">
@@ -622,7 +622,7 @@
           <div id="strategy-output" class="strategy-output">
             <div class="empty-state">
               <div class="empty-icon">📅</div>
-              <p>Clique em "Gerar Estratégia" para o Gemini criar um plano editorial personalizado</p>
+              <p>Clique em "Gerar Estratégia" para a IA criar um plano editorial personalizado</p>
             </div>
           </div>
         </div>
@@ -641,7 +641,7 @@
             <input type="number" id="hashtag-count" class="input-field" value="8" min="4" max="15" />
           </div>
           <button class="btn-ai full-width" id="generate-hashtags-btn">
-            <span id="hashtags-btn-text">✦ Gerar Hashtags com Gemini</span>
+            <span id="hashtags-btn-text">✦ Gerar Hashtags com IA</span>
             <span id="hashtags-spinner" class="spinner hidden"></span>
           </button>
           <div id="hashtags-output" class="hashtags-output hidden"></div>
@@ -654,13 +654,13 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Analytics da Página</h1>
-          <p class="page-sub">Performance detalhada com insights do Gemini</p>
+          <p class="page-sub">Performance detalhada com insights da IA</p>
         </div>
         <button class="btn-primary" id="refresh-analytics">Actualizar</button>
       </div>
       <div class="ai-banner" id="analytics-ai-banner">
         <div class="ai-banner-icon">✦</div>
-        <div class="ai-banner-text" id="analytics-ai-text">A carregar análise do Gemini...</div>
+        <div class="ai-banner-text" id="analytics-ai-text">A carregar análise da IA...</div>
       </div>
       <div class="chart-card">
         <h3>Impressões por Mês</h3>
@@ -677,7 +677,7 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Seguidores</h1>
-          <p class="page-sub">Análise demográfica com Gemini</p>
+          <p class="page-sub">Análise demográfica com IA</p>
         </div>
         <button class="btn-primary" id="refresh-followers">Actualizar</button>
       </div>
@@ -690,7 +690,7 @@
       </div>
       <div class="ai-banner" id="followers-ai-banner">
         <div class="ai-banner-icon">✦</div>
-        <div class="ai-banner-text" id="followers-ai-text">A carregar análise do Gemini...</div>
+        <div class="ai-banner-text" id="followers-ai-text">A carregar análise da IA...</div>
       </div>
       <div id="followers-breakdown" class="followers-breakdown"></div>
     </section>
@@ -1034,6 +1034,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=439"></script>
+<script src="/static/app.js?v=440"></script>
 </body>
 </html>

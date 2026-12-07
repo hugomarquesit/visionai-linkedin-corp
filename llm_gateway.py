@@ -1084,9 +1084,9 @@ class LLMGateway:
             else:
                 test_prompt = "Responda apenas: OK VisionAI"
                 if spec["provider"] == "nvidia":
-                    out = self._call_nvidia_chat(spec["id"], test_prompt, temperature=0.1, max_tokens=32, json_mode=False, timeout=30)
+                    out = self._call_nvidia_chat(spec["id"], test_prompt, temperature=0.1, max_tokens=256, json_mode=False, timeout=45)
                 else:
-                    out = self._call_gemini_text(spec["id"], test_prompt, temperature=0.1, max_tokens=32, json_mode=False)
+                    out = self._call_gemini_text(spec["id"], test_prompt, temperature=0.1, max_tokens=256, json_mode=False)
                 elapsed = round((time.time() - t0) * 1000)
                 return {
                     "ok": True,
