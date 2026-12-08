@@ -17,6 +17,7 @@ from research_fetcher import (
     fetch_url_content,
     scrape_website_context,
     search_arxiv_papers,
+    search_live_web_news,
 )
 
 VISIONAI_EDITORIAL_MANIFESTO = """
