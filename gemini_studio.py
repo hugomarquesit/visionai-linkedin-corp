@@ -285,12 +285,13 @@ class GeminiStudio:
                 image_prompt, pt_title=headline, overlay_style=overlay_style
             )
 
+        actual_media_type = "video" if (image_mime and "video" in image_mime) else ("none" if not image_b64 else "image")
         return {
             "content": content,
             "image_prompt": image_prompt,
             "image_base64": image_b64,
             "image_mime": image_mime,
-            "media_type": media_type,
+            "media_type": actual_media_type,
             "quality_score": quality_score,
             "quality_notes": quality_notes,
             "model": self.model,
@@ -412,11 +413,12 @@ class GeminiStudio:
         image_b64, image_mime, used_img_model = self._generate_visual(
             image_prompt, pt_title=headline, overlay_style=overlay_style
         )
+        actual_media_type = "video" if (image_mime and "video" in image_mime) else "image"
         return {
             "image_prompt": image_prompt,
             "image_base64": image_b64,
             "image_mime": image_mime,
-            "media_type": media_type,
+            "media_type": actual_media_type,
             "image_model": used_img_model,
             "model": self.model,
         }

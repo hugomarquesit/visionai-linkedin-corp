@@ -1222,17 +1222,48 @@ async function loadDrafts() {
   }
 }
 
+function loadPostIntoStudioCanvas({ topic = '', content = '', image_base64 = '', image_mime = 'image/jpeg', media_type = 'image', autoGenerateImage = false } = {}) {
+  switchTab('studio');
+  switchStudio('generate');
+  if ($('gen-topic')) $('gen-topic').value = topic;
+  if ($('gen-text-content')) $('gen-text-content').textContent = content;
+  const editableText = $('gen-editable-text');
+  if (editableText) {
+    editableText.value = content;
+    editableText.oninput = () => {
+      if ($('gen-text-content')) $('gen-text-content').textContent = editableText.value;
+      if ($('gen-chars')) $('gen-chars').textContent = `${editableText.value.length} caracteres`;
+    };
+  }
+  if ($('gen-chars')) $('gen-chars').textContent = `${content.length} caracteres`;
+  if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
+  if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
+  if ($('live-editor-box')) $('live-editor-box').classList.remove('hidden');
+  if ($('gen-actions')) $('gen-actions').classList.remove('hidden');
+  if ($('gen-meta')) $('gen-meta').classList.remove('hidden');
+
+  if (image_base64) {
+    updateMediaDisplay(image_base64, image_mime || 'image/jpeg', media_type || 'image');
+  } else {
+    updateMediaDisplay(null, null, 'image');
+    if (autoGenerateImage && content && typeof regenerateMediaFromText === 'function') {
+      regenerateMediaFromText();
+    }
+  }
+}
+
 function openDraftInStudio(id) {
   const draft = cachedDraftsById[id];
   if (!draft) return;
-  switchTab('studio');
-  switchStudio('generate');
-  if ($('gen-topic')) $('gen-topic').value = draft.topic || '';
-  if ($('gen-editable-text')) $('gen-editable-text').value = draft.post_text || '';
-  if ($('gen-text-content')) $('gen-text-content').textContent = draft.post_text || '';
-  if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
-  if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
-  showToast('Rascunho aberto no Estúdio IA!', 'info');
+  loadPostIntoStudioCanvas({
+    topic: draft.topic || '',
+    content: draft.post_text || '',
+    image_base64: draft.image_base64 || '',
+    image_mime: 'image/jpeg',
+    media_type: 'image',
+    autoGenerateImage: !draft.image_base64,
+  });
+  showToast(draft.image_base64 ? 'Rascunho e imagem carregados no Live Canvas!' : 'Rascunho aberto no Estúdio — gerando foto FLUX para o Live Canvas...', 'info');
 }
 window.openDraftInStudio = openDraftInStudio;
 
@@ -1343,13 +1374,13 @@ function updateMediaDisplay(b64, mime, mediaType = 'image', description = null) 
   currentGeneratedImageMime = mime;
   currentGeneratedMediaType = mediaType;
 
-  const isVideo = mediaType === 'video' || (mime && mime.includes('video'));
+  const isVideo = Boolean(mime && mime.includes('video'));
 
   if (isVideo) {
     imgEl.classList.add('hidden');
     videoEl.classList.remove('hidden');
     videoEl.src = b64.startsWith('data:') ? b64 : `data:${mime || 'video/mp4'};base64,${b64}`;
-    if (badgeEl) badgeEl.textContent = '🎬 Vídeo Criativo Gerado para a VisionAi';
+    if (badgeEl) badgeEl.textContent = '🎬 Vídeo Anexado (VisionAI)';
   } else {
     videoEl.classList.add('hidden');
     imgEl.classList.remove('hidden');
@@ -1359,14 +1390,14 @@ function updateMediaDisplay(b64, mime, mediaType = 'image', description = null) 
     if (isSvg) {
       imgEl.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleanB64)}`;
     } else {
-      const actualMime = mime || 'image/jpeg';
+      const actualMime = (mime && !mime.includes('video')) ? mime : 'image/jpeg';
       imgEl.src = cleanB64.startsWith('data:') ? cleanB64 : `data:${actualMime};base64,${cleanB64}`;
     }
     if (badgeEl) {
       if (description) {
-        badgeEl.innerHTML = `📸 <strong>Fotografia Realista:</strong> ${escapeHtml(description)}`;
+        badgeEl.innerHTML = `📸 <strong>Fotografia Editorial:</strong> ${escapeHtml(description)}`;
       } else {
-        badgeEl.textContent = '📸 Fotografia Editorial Realista 8K (VisionAi)';
+        badgeEl.textContent = '📸 Fotografia Editorial FLUX (VisionAI)';
       }
     }
   }
@@ -2366,14 +2397,13 @@ async function approveAndScheduleWeeklyItem(idx) {
 function editWeeklyPackItem(idx) {
   const item = cachedWeeklyPack[idx];
   if (!item) return;
-  switchTab('studio');
-  switchStudio('generate');
-  if ($('gen-topic')) $('gen-topic').value = item.topic || '';
-  if ($('gen-editable-text')) $('gen-editable-text').value = item.content || '';
-  if ($('gen-text-content')) $('gen-text-content').textContent = item.content || '';
-  if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
-  if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
-  showToast('Post carregado no Estúdio IA — clique em Re-gerar Mídia para criar a foto FLUX!', 'info');
+  loadPostIntoStudioCanvas({
+    topic: item.topic || '',
+    content: item.content || '',
+    image_base64: '',
+    autoGenerateImage: true,
+  });
+  showToast('Post da semana carregado no Estúdio — gerando foto FLUX automaticamente no Live Canvas...', 'info');
 }
 
 window.generateWeeklyPackAction = generateWeeklyPackAction;
@@ -2490,14 +2520,15 @@ async function executeGrowthAgentAction(idx) {
     if (btn) { btn.disabled = false; btn.textContent = `✦ ${action.cta_label || 'Gerar Post Corretivo'}`; }
     if (ok && data?.content) {
       if (typeof loadDrafts === 'function') loadDrafts();
-      switchTab('studio');
-      switchStudio('generate');
-      if ($('gen-topic')) $('gen-topic').value = action.suggested_topic || action.title || '';
-      if ($('gen-editable-text')) $('gen-editable-text').value = data.content || '';
-      if ($('gen-text-content')) $('gen-text-content').textContent = data.content || '';
-      if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
-      if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
-      showToast('Post corretivo gerado e salvo nos Rascunhos — revise ou gere a imagem FLUX!', 'success');
+      loadPostIntoStudioCanvas({
+        topic: action.suggested_topic || action.title || '',
+        content: data.content || '',
+        image_base64: data.image_base64 || '',
+        image_mime: data.image_mime || 'image/jpeg',
+        media_type: data.media_type || 'image',
+        autoGenerateImage: !data.image_base64,
+      });
+      showToast('Post corretivo gerado e salvo nos Rascunhos — gerando foto FLUX no Live Canvas!', 'success');
     } else {
       showToast('Não foi possível gerar o post corretivo.', 'error');
     }
