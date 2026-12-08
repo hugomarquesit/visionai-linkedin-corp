@@ -1006,26 +1006,53 @@ async function loadProfile() {
 
   $('profile-network-size').textContent = formatNum(data.network_size);
 
-  const views = data.profile_views?.elements || [];
-  const postAna = data.post_analytics?.elements || [];
+  const followers = data.followers_count || data.profile_views?.followers_count || 0;
+  const totals = data.post_totals || data.post_analytics?.totals || {};
+  const hasTotals = Object.keys(totals).length > 0;
+  const daily = data.profile_views?.elements || [];
 
   let html = '';
-  if (views.length === 0 && postAna.length === 0) {
-    html = '<div class="empty-state"><div class="empty-icon">📊</div><p>Sem dados de analytics disponíveis para este token</p></div>';
+  if (!followers && !hasTotals && daily.length === 0) {
+    html = '<div class="empty-state"><div class="empty-icon">📊</div><p>Sem dados de analytics pessoais retornados pela API para este período.</p></div>';
   } else {
-    if (views.length) {
-      html += '<div style="margin-bottom:16px"><div style="font-size:12px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px;font-weight:600">Visualizações do Perfil</div>';
-      html += views.slice(0, 5).map(v => `
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">
-          <span style="color:var(--text-secondary)">${formatDate(v.timeRange?.start)}</span>
-          <span style="color:var(--text-primary);font-weight:600">${v.totalPageStatistics?.views?.allPageViews?.pageViews || 0} views</span>
-        </div>`).join('');
-      html += '</div>';
-    }
-    if (postAna.length) {
-      html += '<div><div style="font-size:12px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px;font-weight:600">Analytics dos Posts Pessoais</div>';
-      html += JSON.stringify(postAna.slice(0, 3), null, 2);
-      html += '</div>';
+    html += `
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:16px;">
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Seguidores Pessoais</div>
+          <div style="font-size:22px; font-weight:800; color:#9EFF00; margin-top:4px;">${formatNum(followers)}</div>
+        </div>
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Impressões (30d)</div>
+          <div style="font-size:22px; font-weight:800; color:#f8fafc; margin-top:4px;">${formatNum(totals.impressions || 0)}</div>
+        </div>
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Alcance Único (30d)</div>
+          <div style="font-size:22px; font-weight:800; color:#38bdf8; margin-top:4px;">${formatNum(totals.members_reached || 0)}</div>
+        </div>
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Reações (30d)</div>
+          <div style="font-size:22px; font-weight:800; color:#34d399; margin-top:4px;">${formatNum(totals.reactions || 0)}</div>
+        </div>
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Comentários (30d)</div>
+          <div style="font-size:22px; font-weight:800; color:#a78bfa; margin-top:4px;">${formatNum(totals.comments || 0)}</div>
+        </div>
+        <div style="background:rgba(2,6,23,0.55); padding:12px; border-radius:8px; border:1px solid rgba(148,163,184,0.15);">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase;">Reposts (30d)</div>
+          <div style="font-size:22px; font-weight:800; color:#fbbf24; margin-top:4px;">${formatNum(totals.reshares || 0)}</div>
+        </div>
+      </div>`;
+
+    if (daily.length) {
+      html += '<div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; font-weight:700;">Novos Seguidores por Dia (Recente)</div>';
+      html += daily.slice(-7).reverse().map(v => {
+        const dr = v.dateRange?.start;
+        const lbl = dr ? `${String(dr.day).padStart(2, '0')}/${String(dr.month).padStart(2, '0')}/${dr.year}` : '—';
+        return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px">
+          <span style="color:var(--text-secondary)">${lbl}</span>
+          <span style="color:#9EFF00;font-weight:600">+${v.memberFollowersCount || 0} seguidores</span>
+        </div>`;
+      }).join('');
     }
   }
   $('profile-analytics-display').innerHTML = html;

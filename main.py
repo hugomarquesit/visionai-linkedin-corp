@@ -472,10 +472,19 @@ def get_profile_analytics(_: bool = Depends(require_auth)):
     views = li.get_profile_views()
     post_analytics = li.get_member_post_analytics()
     network = li.get_network_size()
+    views_data = views.get("data", {}) if views.get("ok") else {}
+    post_data = post_analytics.get("data", {}) if post_analytics.get("ok") else {}
     return {
-        "profile_views": views.get("data", {}) if views.get("ok") else {},
-        "post_analytics": post_analytics.get("data", {}) if post_analytics.get("ok") else {},
+        "profile_views": views_data,
+        "followers_count": views_data.get("followers_count", 0),
+        "post_analytics": post_data,
+        "post_totals": post_data.get("totals", {}),
         "network_size": network.get("data", {}).get("firstDegreeSize", 0) if network.get("ok") else 0,
+        "diagnostics": {
+            "network_ok": bool(network.get("ok")),
+            "followers_ok": bool(views.get("ok")),
+            "post_analytics_ok": bool(post_analytics.get("ok")),
+        },
     }
 
 @app.get("/api/posts/published")

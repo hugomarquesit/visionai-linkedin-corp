@@ -912,46 +912,102 @@ class LinkedInCorporate:
 
     # ─── r_1st_connections_size ───────────────────────────────────────────────
     def get_network_size(self) -> dict:
+        """Retorna total de conexões de 1º grau via Connections Size API."""
         encoded_person = urllib.parse.quote(self.person_urn, safe="")
-        res = self._get(f"/rest/networkSizes/{encoded_person}?edgeType=FIRST_DEGREE_CONNECTIONS")
-        if res.get("ok"):
-            return res
-        return self._get_legacy_v2(
-            f"/v2/networkSizes/{encoded_person}",
-            params={"edgeType": "FIRST_DEGREE_CONNECTIONS"},
-        )
+        for path, use_v2 in (
+            (f"/rest/connections/{encoded_person}", False),
+            (f"/v2/connections/{self.person_urn}", True),
+            (f"/v2/connections/{encoded_person}", True),
+            (f"/rest/networkSizes/{encoded_person}?edgeType=FIRST_DEGREE_CONNECTIONS", False),
+        ):
+            res = self._get_legacy_v2(path) if use_v2 else self._get(path)
+            if res.get("ok") and "firstDegreeSize" in (res.get("data") or {}):
+                return res
+        return res
 
     # ─── r_member_profileAnalytics ────────────────────────────────────────────
     def get_profile_views(self) -> dict:
-        """Visualizações do perfil pessoal (últimos 30 dias)."""
-        now = int(datetime.utcnow().timestamp() * 1000)
-        start = now - (30 * 24 * 60 * 60 * 1000)
-        return self._get_legacy_v2(
-            "/v2/memberNetworkProfileAnalytics",
-            params={
-                "q": "member",
-                "member": self.person_urn,
-                "timeIntervals.timeGranularityType": "DAY",
-                "timeIntervals.timeRange.start": start,
-                "timeIntervals.timeRange.end": now,
-            },
+        """Seguidores do perfil pessoal (lifetime + evolução últimos 30 dias via memberFollowersCount)."""
+        from datetime import timedelta
+        life = self._get("/rest/memberFollowersCount?q=me")
+        end_dt = datetime.utcnow()
+        start_dt = end_dt - timedelta(days=30)
+        dr = (
+            f"(start:(year:{start_dt.year},month:{start_dt.month},day:{start_dt.day}),"
+            f"end:(year:{end_dt.year},month:{end_dt.month},day:{end_dt.day}))"
         )
+        daily = self._get(f"/rest/memberFollowersCount?q=dateRange&dateRange={dr}")
+
+        lifetime_count = 0
+        if life.get("ok"):
+            els = (life.get("data") or {}).get("elements") or []
+            if els:
+                lifetime_count = int(els[0].get("memberFollowersCount", 0) or 0)
+
+        daily_elements = (daily.get("data") or {}).get("elements") or [] if daily.get("ok") else []
+        ok = bool(life.get("ok") or daily.get("ok"))
+        return {
+            "ok": ok,
+            "data": {
+                "followers_count": lifetime_count,
+                "elements": daily_elements,
+            },
+            "status": None if ok else (life.get("status") or daily.get("status")),
+            "error": "" if ok else (life.get("error") or daily.get("error") or "")[:240],
+        }
 
     # ─── r_member_postAnalytics ───────────────────────────────────────────────
     def get_member_post_analytics(self) -> dict:
-        """Analytics dos posts pessoais (últimos 30 dias)."""
-        now = int(datetime.utcnow().timestamp() * 1000)
-        start = now - (30 * 24 * 60 * 60 * 1000)
-        return self._get_legacy_v2(
-            "/v2/memberPostAnalytics",
-            params={
-                "q": "member",
-                "member": self.person_urn,
-                "timeIntervals.timeGranularityType": "DAY",
-                "timeIntervals.timeRange.start": start,
-                "timeIntervals.timeRange.end": now,
-            },
+        """Analytics agregados dos posts pessoais (últimos 30 dias via memberCreatorPostAnalytics)."""
+        from concurrent.futures import ThreadPoolExecutor
+        from datetime import timedelta
+
+        end_dt = datetime.utcnow()
+        start_dt = end_dt - timedelta(days=30)
+        dr = (
+            f"(start:(year:{start_dt.year},month:{start_dt.month},day:{start_dt.day}),"
+            f"end:(year:{end_dt.year},month:{end_dt.month},day:{end_dt.day}))"
         )
+        metrics = [
+            ("IMPRESSION", "impressions"),
+            ("MEMBERS_REACHED", "members_reached"),
+            ("REACTION", "reactions"),
+            ("COMMENT", "comments"),
+            ("RESHARE", "reshares"),
+        ]
+
+        def _fetch_metric(pair):
+            qtype, key = pair
+            path = (
+                f"/rest/memberCreatorPostAnalytics?q=me&queryType={qtype}"
+                f"&aggregation=TOTAL&dateRange={dr}"
+            )
+            r = self._get(path)
+            val = 0
+            if r.get("ok"):
+                for el in (r.get("data") or {}).get("elements") or []:
+                    val += int(el.get("count", 0) or 0)
+            return key, val, r
+
+        totals = {}
+        any_ok = False
+        first_err = ""
+        first_status = None
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            for key, val, r in pool.map(_fetch_metric, metrics):
+                totals[key] = val
+                if r.get("ok"):
+                    any_ok = True
+                elif not first_err:
+                    first_status = r.get("status")
+                    first_err = (r.get("error") or "")[:240]
+
+        return {
+            "ok": any_ok,
+            "data": {"totals": totals, "period_days": 30},
+            "status": None if any_ok else first_status,
+            "error": "" if any_ok else first_err,
+        }
 
     # ─── Dashboard combinado ──────────────────────────────────────────────────
     def get_dashboard_summary(self) -> dict:
