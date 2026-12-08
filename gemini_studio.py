@@ -36,6 +36,20 @@ REGRAS DE MARCA E REDAÇÃO VISIONAI (OBRIGATÓRIO):
 - Sem markdown (** ou ###).
 """
 
+HUGO_PERSONAL_MANIFESTO = """
+REGRAS DO PERFIL PESSOAL DE HUGO MARQUES (OBRIGATÓRIO — 100% SEPARADO DO CORPORATIVO):
+- Autor: Hugo Marques, executivo e especialista em Tecnologia, Arquitetura Enterprise, SAP/ERP, Integração de Sistemas e IA Aplicada.
+- ISOLAMENTO TOTAL DO CORPORATIVO: NUNCA mencione "VisionAI", CFTV, câmeras, RTSP, Agro, sensores industriais ou "6 semanas" — A MENOS QUE o próprio tema pedido fale explicitamente sobre isso.
+- FIDELIDADE ABSOLUTA AO TEMA: o post deve tratar 100% do assunto específico fornecido (ex.: se o tema é SAP Joule + Microsoft Copilot Studio & Fabric, o post inteiro analisa essa integração, arquitetura de dados, governança de agentes em ERP e impacto prático para times de TI/negócio).
+- VOZ E ESTRUTURA:
+  - Escreva em 1ª pessoa do singular ("eu", "na prática dos projetos que acompanho", "o ponto que mais chama atenção aqui").
+  - Comece com um gancho reflexivo e concreto diretamente ligado ao tema (sem frases genéricas).
+  - Desenvolva em 4 a 6 blocos curtos de 1–2 frases separados por linha em branco (\\n\\n), trazendo análise prática, trade-offs reais (governança, dados, licenciamento, adoção, arquitetura) e visão de quem atua em projetos enterprise.
+  - Tamanho ideal: 130 a 220 palavras.
+  - Termine com 1 pergunta genuína para provocar conversa com sua rede pessoal + exatamente 3 hashtags coerentes com o TEMA REAL (ex: #SAP #SAPJoule #ArquiteturaEnterprise).
+- PROIBIDO: tom de vendedor, auto-promoção de empresa, clichês ("No mundo atual", "Revolucione", "O futuro chegou", "Transformação digital"), markdown (** ou ###) ou spam de emojis.
+"""
+
 TONE_GUIDES = {
     "engenharia_direta": "Engenheiro sênior explicando operação real: direto, técnico, concreto, sem adjetivos vazios.",
     "diagnostico_executivo": "Executivo B2B focado em perda operacional, prazo real (6 semanas), redução de risco e ROI mensurável.",
@@ -175,7 +189,7 @@ class GeminiStudio:
 
         img_bytes, used_model = self.gateway.generate_image_bytes(clean_prompt)
         if img_bytes:
-            footer = "Hugo Marques · Founder VisionAI" if voice_mode == "founder" else None
+            footer = "Hugo Marques · Tecnologia & Arquitetura Enterprise" if voice_mode == "founder" else None
             b64, mime = composite_creative(
                 img_bytes,
                 pt_headline=pt_title,
@@ -298,17 +312,27 @@ class GeminiStudio:
 
         tone_desc = TONE_GUIDES.get(tone, f"Tom {tone}")
         obj_desc = OBJECTIVE_GUIDES.get(content_objective, content_objective)
-        voice_desc = "Primeira pessoa do plural (nós, nossa equipe) representando a empresa." if voice_mode == "corporate" else "Primeira pessoa do singular (eu) como liderança executiva."
 
-        prompt = (
-            f"Você é engenheiro sênior e redator técnico da VisionAI escrevendo para o LinkedIn em Português do Brasil.\n"
-            f"{VISIONAI_EDITORIAL_MANIFESTO}\n"
-            f"{self._brand_context()}\n{live_context}\n"
-            f"TEMA: {topic}\n"
-            f"FORMATO: {format_type} | TOM: {tone_desc}\n"
-            f"VOZ: {voice_desc} | OBJETIVO: {obj_desc}\n"
-            'Retorne APENAS JSON: {"content": "...", "image_prompt": "English documentary operational photography prompt (real factory/agro/office scene, NO cyberpunk, NO neon, NO robots, NO text)", "headline": "Título curto e sóbrio PT-BR (máx 8 palavras)"}'
-        )
+        if voice_mode == "founder":
+            prompt = (
+                "Você é o ghostwriter executivo do perfil PESSOAL de Hugo Marques no LinkedIn em Português do Brasil.\n"
+                f"{HUGO_PERSONAL_MANIFESTO}\n"
+                f"{live_context}\n"
+                f"TEMA EXATO DO POST: {topic}\n"
+                f"FORMATO: {format_type} | TOM: {tone_desc}\n"
+                "ATENÇÃO: Mantenha 100% do foco no TEMA EXATO acima. NÃO misture produtos ou pitch corporativo.\n"
+                'Retorne APENAS JSON: {"content": "...", "headline": "Título curto e sóbrio PT-BR (máx 8 palavras)"}'
+            )
+        else:
+            prompt = (
+                "Você é engenheiro sênior e redator técnico da VisionAI escrevendo para o LinkedIn em Português do Brasil.\n"
+                f"{VISIONAI_EDITORIAL_MANIFESTO}\n"
+                f"{self._brand_context()}\n{live_context}\n"
+                f"TEMA: {topic}\n"
+                f"FORMATO: {format_type} | TOM: {tone_desc}\n"
+                f"VOZ: Primeira pessoa do plural (nós, nossa equipe) representando a VisionAI. | OBJETIVO: {obj_desc}\n"
+                'Retorne APENAS JSON: {"content": "...", "headline": "Título curto e sóbrio PT-BR (máx 8 palavras)"}'
+            )
 
         if web_research and not live_context:
             raw = self._ask_search(prompt, temperature=0.75, search_query=topic)
@@ -318,14 +342,14 @@ class GeminiStudio:
 
         if isinstance(parsed, dict) and parsed.get("content"):
             content = _clean_post_content(str(parsed["content"]))
-            image_prompt = str(parsed.get("image_prompt") or "").strip()
             headline = str(parsed.get("headline") or topic)[:90]
         else:
             content = _clean_post_content(self._ask_text(prompt, temperature=0.75))
-            image_prompt = ""
             headline = topic[:90]
 
-        content, quality_score, quality_notes = self._quality_gate(content, topic, content_objective)
+        content, quality_score, quality_notes = self._quality_gate(
+            content, topic, content_objective, voice_mode=voice_mode
+        )
 
         # Sempre gera o prompt visual a partir do TEXTO FINAL revisado + art_style + voice_mode
         image_prompt = self._build_visual_prompt(topic, content, art_style=art_style, voice_mode=voice_mode)
@@ -358,21 +382,35 @@ class GeminiStudio:
             "image_model": used_img_model,
         }
 
-    def _quality_gate(self, content: str, topic: str, objective: str) -> Tuple[str, float, List[str]]:
-        """Automated editorial critic: scores draft 0-10 and rewrites if < 8 or lacking depth/breaks."""
+    def _quality_gate(
+        self, content: str, topic: str, objective: str, voice_mode: str = "corporate"
+    ) -> Tuple[str, float, List[str]]:
+        """Automated editorial critic: isolated rubrics for Personal (Hugo) vs Corporate (VisionAI)."""
         if not content or content.startswith("[Erro"):
             return content, 0.0, ["Falha na geração"]
 
-        prompt = (
-            "Você é Editor-Chefe Técnico da VisionAI. Avalie o post LinkedIn abaixo com rigor (0 a 10):\n"
-            "Critérios: (1) Gancho concreto com tensão operacional/cálculo real (não definição óbvia); "
-            "(2) Profundidade técnica real (130-220 palavras, detalhes de engenharia como RTSP/Edge/ERP/LGPD); "
-            "(3) Quebras de linha reais (\\n\\n) entre blocos curtos; (4) Zero clichê/hype/folheto de venda; "
-            "(5) Pergunta técnica final + 3 hashtags válidas com #.\n"
-            f"OBJETIVO: {objective} | TEMA: {topic}\n"
-            f"POST:\n{content}\n"
-            'Retorne APENAS JSON: {"score": 8.5, "notes": ["..."], "polished_content": "Se score < 8.5, reescreva elevando profundidade técnica e gancho mantendo \\n\\n; senão devolva string vazia"}'
-        )
+        if voice_mode == "founder":
+            prompt = (
+                "Você é Editor-Chefe de Thought Leadership Pessoal para o LinkedIn de Hugo Marques. Avalie o post abaixo (0 a 10):\n"
+                "Critérios: (1) 100% fiel ao TEMA EXATO pedido (penalize severamente se fugir do tema ou se misturar propaganda da VisionAI/CFTV/RTSP/Agro sem o tema pedir!); "
+                "(2) Voz autêntica em 1ª pessoa com análise prática de arquitetura/negócio/governança (130-220 palavras); "
+                "(3) Quebras de linha reais (\\n\\n) entre blocos curtos; (4) Zero clichê/hype/tom de vendedor; "
+                "(5) Pergunta genuína para debate + 3 hashtags coerentes com o tema real.\n"
+                f"TEMA EXATO: {topic}\n"
+                f"POST:\n{content}\n"
+                'Retorne APENAS JSON: {"score": 8.5, "notes": ["..."], "polished_content": "Se score < 8.5 ou se misturou assuntos corporativos fora do tema, reescreva 100% focado no TEMA EXATO mantendo \\n\\n; senão devolva string vazia"}'
+            )
+        else:
+            prompt = (
+                "Você é Editor-Chefe Técnico da VisionAI. Avalie o post LinkedIn abaixo com rigor (0 a 10):\n"
+                "Critérios: (1) Gancho concreto com tensão operacional/cálculo real (não definição óbvia); "
+                "(2) Profundidade técnica real (130-220 palavras, detalhes de engenharia como RTSP/Edge/ERP/LGPD); "
+                "(3) Quebras de linha reais (\\n\\n) entre blocos curtos; (4) Zero clichê/hype/folheto de venda; "
+                "(5) Pergunta técnica final + 3 hashtags válidas com #.\n"
+                f"OBJETIVO: {objective} | TEMA: {topic}\n"
+                f"POST:\n{content}\n"
+                'Retorne APENAS JSON: {"score": 8.5, "notes": ["..."], "polished_content": "Se score < 8.5, reescreva elevando profundidade técnica e gancho mantendo \\n\\n; senão devolva string vazia"}'
+            )
         parsed = self._ask_json(prompt, temperature=0.3, expect="object", tier="fast")
         if isinstance(parsed, dict):
             try:
@@ -722,7 +760,7 @@ class GeminiStudio:
             '{"executive_summary": "Resumo direto em 3 frases do que realmente aconteceu.", '
             '"key_facts": ["Fato/número real 1", "Fato/número real 2", "Fato/número real 3"], '
             '"angle_visionai": "Como conectar com a VisionAI (Edge AI, CFTV, Agro, WhatsApp/ERP ou entrega em 6 semanas) sem forçar.", '
-            '"angle_hugo": "Como Hugo Marques pode comentar no perfil pessoal (visão de CTO, arquitetura SAP/ERP, governança de IA).", '
+            '"angle_hugo": "Análise pessoal e independente de Hugo Marques (visão de executivo/arquiteto SAP, ERP, IA e governança — SEM mencionar ou forçar conexão com a VisionAI).", '
             '"editorial_caution": "1 cuidado editorial para não parecer propaganda de terceiros ou clichê."}'
         )
         parsed = self._ask_json(prompt, temperature=0.35, expect="object", tier="fast")

@@ -312,7 +312,9 @@ async function generatePostFromTrend(idx, target = 'organization') {
   // Se o usuário já rodou "Ler & Resumir", injeta o briefing real + ângulo escolhido no tema
   if (item._briefing) {
     const angle = target === 'member' ? item._briefing.angle_hugo : item._briefing.angle_visionai;
-    item.suggested_topic = `${item.title} — ${angle || ''} | ${item._briefing.briefing_context || ''}`.substring(0, 420);
+    item.suggested_topic = `${item.title} | Resumo: ${item._briefing.executive_summary || ''} | Ângulo: ${angle || ''}`.substring(0, 520);
+  } else {
+    item.suggested_topic = `${item.title}${item.summary ? ' — ' + item.summary : ''}`.substring(0, 420);
   }
 
   if (item.source_url) {
