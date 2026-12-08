@@ -100,7 +100,7 @@
       <div class="sidebar-org-badge">
         <div class="org-dot"></div>
         <div>
-          <div class="org-name" id="sidebar-org-name">VisionAi</div>
+          <div class="org-name" id="sidebar-org-name">VisionAI</div>
           <div class="org-followers"><span id="sidebar-followers">—</span> seguidores</div>
         </div>
       </div>
@@ -116,18 +116,18 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Dashboard Executivo</h1>
-          <p class="page-sub">Visão geral da página LinkedIn da VisionAi</p>
+          <p class="page-sub">Visão geral da página LinkedIn da VisionAI</p>
         </div>
         <button class="btn-primary" id="refresh-dashboard">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          Actualizar
+          Atualizar
         </button>
       </div>
 
       <!-- AI Insight Banner -->
       <div class="ai-banner" id="ai-dashboard-insight">
         <div class="ai-banner-icon">✦</div>
-        <div class="ai-banner-text" id="ai-insight-text">A carregar insight da IA...</div>
+        <div class="ai-banner-text" id="ai-insight-text">Carregando insight executivo da IA...</div>
       </div>
 
       <!-- KPI Cards -->
@@ -135,7 +135,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Seguidores</div>
           <div class="kpi-value" id="kpi-followers">—</div>
-          <div class="kpi-sub">página Vizionai</div>
+          <div class="kpi-sub">página VisionAI</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Impressões (12m)</div>
@@ -169,7 +169,8 @@
             <span class="legend-dot purple"></span>Comentários
           </div>
         </div>
-        <div class="chart-container">
+        <div class="chart-container" style="position:relative;">
+          <div id="dashboard-chart-status" class="hidden" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:16px; color:#94a3b8; font-size:13px; background:rgba(15,23,42,0.55); border-radius:8px; z-index:2;"></div>
           <canvas id="dashboard-chart"></canvas>
         </div>
       </div>
@@ -1074,6 +1075,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=444"></script>
+<script src="/static/app.js?v=445"></script>
 </body>
 </html>

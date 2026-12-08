@@ -49,7 +49,14 @@ function formatDate(ms) {
 
 function escapeHtml(str) {
   if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderMarkdownLite(str) {
+  if (!str) return '';
+  return escapeHtml(str)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
 }
 
 async function apiFetch(path, opts = {}) {
@@ -729,7 +736,7 @@ function switchStudio(panel) {
 // ═══════════════════════════════════════════════════════ DASHBOARD
 
 async function loadDashboard() {
-  $('ai-insight-text').textContent = 'A gerar insight executivo com o modelo de IA ativo...';
+  $('ai-insight-text').textContent = 'Gerando insight executivo com o modelo de IA ativo...';
   ['kpi-followers', 'kpi-impressions', 'kpi-likes', 'kpi-comments', 'kpi-engagement']
     .forEach(id => { if ($(id)) $(id).textContent = '…'; });
 
@@ -744,18 +751,32 @@ async function loadDashboard() {
   $('kpi-engagement').textContent = (data.kpis?.avg_engagement_pct ?? 0) + '%';
 
   // Sidebar
-  $('sidebar-org-name').textContent = data.org?.name || 'VisionAi';
+  $('sidebar-org-name').textContent = data.org?.name || 'VisionAI';
   $('sidebar-followers').textContent = formatNum(data.kpis?.followers);
 
   // AI Insight
-  $('ai-insight-text').textContent = data.ai_insight || 'Sem insights disponíveis.';
+  $('ai-insight-text').innerHTML = renderMarkdownLite(data.ai_insight || 'Sem insights disponíveis.');
 
   // Chart
   const monthly = data.monthly_data || [];
-  const labels = monthly.map(m => formatDate(m.period_start));
+  const labels = monthly.map(m => m.period_start ? formatDate(m.period_start) : 'Acumulado');
   const impressions = monthly.map(m => m.impressions);
   const likes = monthly.map(m => m.likes);
   const comments = monthly.map(m => m.comments);
+
+  const statusEl = $('dashboard-chart-status');
+  if (statusEl) {
+    if (monthly.length === 0) {
+      const diag = data.diagnostics || {};
+      const msg = diag.share_stats_ok === false && diag.share_stats_status
+        ? `LinkedIn Share Statistics retornou HTTP ${diag.share_stats_status}. Verifique as permissões do app corporativo em Config IA & APIs.`
+        : 'Ainda não há histórico mensal de publicações nos últimos 12 meses na página corporativa. Publique pelo Estúdio IA para popular o gráfico.';
+      statusEl.textContent = msg;
+      statusEl.classList.remove('hidden');
+    } else {
+      statusEl.classList.add('hidden');
+    }
+  }
 
   if (dashboardChart) dashboardChart.destroy();
   dashboardChart = new Chart($('dashboard-chart'), {
@@ -787,14 +808,14 @@ function chartOptions() {
 // ═══════════════════════════════════════════════════════ ANALYTICS
 
 async function loadAnalytics() {
-  $('analytics-ai-text').textContent = 'A gerar análise de performance com a IA...';
+  $('analytics-ai-text').textContent = 'Gerando análise de performance com a IA...';
   const { ok, data } = await apiFetch('/api/analytics');
   if (!ok) { showToast('Erro ao carregar analytics', 'error'); return; }
 
-  $('analytics-ai-text').textContent = data.ai_insights || 'Sem insights disponíveis.';
+  $('analytics-ai-text').innerHTML = renderMarkdownLite(data.ai_insights || 'Sem insights disponíveis.');
 
   const elements = data.raw?.elements || [];
-  const labels = elements.map(e => formatDate(e.timeRange?.start));
+  const labels = elements.map(e => e.timeRange?.start ? formatDate(e.timeRange.start) : 'Acumulado');
   const impressions = elements.map(e => e.totalShareStatistics?.impressionCount || 0);
   const engagements = elements.map(e => parseFloat((e.totalShareStatistics?.engagement || 0) * 100).toFixed(2));
 

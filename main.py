@@ -326,6 +326,18 @@ async def linkedin_oauth_callback(request: Request, code: Optional[str] = None, 
 @app.get("/api/dashboard")
 def dashboard(_: bool = Depends(require_auth)):
     summary = li.get_dashboard_summary()
+    try:
+        with db_session() as db:
+            drafts_count = db.query(PostDraft).count()
+            scheduled_count = db.query(ScheduledPost).filter(ScheduledPost.status == "PENDING").count()
+            published_count = db.query(ScheduledPost).filter(ScheduledPost.status == "PUBLISHED").count()
+        summary["pipeline"] = {
+            "drafts": drafts_count,
+            "scheduled": scheduled_count,
+            "published": published_count,
+        }
+    except Exception:
+        summary["pipeline"] = {"drafts": 0, "scheduled": 0, "published": 0}
     summary["ai_insight"] = ai.generate_dashboard_insight(summary)
     return summary
 
@@ -338,18 +350,7 @@ def get_followers(_: bool = Depends(require_auth)):
     count = li.get_follower_count()
     stats = li.get_follower_statistics()
     stats_data = stats.get("data", {}) if stats.get("ok") else {}
-    total_count = count.get("data", {}).get("firstDegreeSize", 0) if count.get("ok") else 0
-    if not total_count and stats_data.get("elements"):
-        el = stats_data["elements"][0]
-        for bucket_key in ("followerCountsByStaffCountRange", "followerCountsByIndustry", "followerCountsByFunction"):
-            buckets = el.get(bucket_key) or []
-            if buckets:
-                total_count = sum(
-                    (b.get("followerCounts", {}).get("organicFollowerCount", 0) + b.get("followerCounts", {}).get("paidFollowerCount", 0))
-                    for b in buckets
-                )
-                if total_count:
-                    break
+    total_count = li.resolve_follower_count(followers_res=count, stats_res=stats)
     ai_analysis = ai.analyze_followers(stats_data) if stats.get("ok") else ""
     return {
         "count": total_count,
@@ -363,6 +364,12 @@ def get_analytics(_: bool = Depends(require_auth)):
     data = stats.get("data", {}) if stats.get("ok") else {}
     return {
         "raw": data,
+        "source": stats.get("source", ""),
+        "diagnostics": {
+            "ok": bool(stats.get("ok")),
+            "status": stats.get("status"),
+            "error": (stats.get("error") or "")[:240] if not stats.get("ok") else "",
+        },
         "ai_insights": ai.analyze_analytics(data),
     }
 

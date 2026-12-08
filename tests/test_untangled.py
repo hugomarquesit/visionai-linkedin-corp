@@ -245,6 +245,67 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
             finally:
                 database.engine, database.SessionLocal = orig_e, orig_s
 
+    def test_linkedin_dashboard_follower_fallback_and_restli2_share_stats(self):
+        from unittest.mock import patch
+        import linkedin_corp
+
+        li = linkedin_corp.LinkedInCorporate()
+        li.org_id = "106355456"
+        li._rebuild_headers()
+
+        # 1. Follower count falls back to follower_statistics when networkSizes returns 0
+        count = li.resolve_follower_count(
+            followers_res={"ok": False, "status": 400},
+            stats_res={
+                "ok": True,
+                "data": {
+                    "elements": [
+                        {
+                            "followerCountsByStaffCountRange": [
+                                {"followerCounts": {"organicFollowerCount": 5, "paidFollowerCount": 0}},
+                                {"followerCounts": {"organicFollowerCount": 2, "paidFollowerCount": 0}},
+                            ]
+                        }
+                    ]
+                },
+            },
+        )
+        self.assertEqual(count, 7)
+
+        # 2. get_share_statistics calls /rest/organizationalEntityShareStatistics with Rest.li 2.0 tuple syntax
+        called_paths = []
+
+        def fake_get(path, params=None, _retry=True):
+            called_paths.append(path)
+            if "timeIntervals=(timeRange:" in path:
+                return {
+                    "ok": True,
+                    "data": {
+                        "elements": [
+                            {
+                                "timeRange": {"start": 1767225600000},
+                                "totalShareStatistics": {
+                                    "impressionCount": 420,
+                                    "likeCount": 18,
+                                    "commentCount": 4,
+                                    "shareCount": 2,
+                                    "clickCount": 11,
+                                    "uniqueImpressionsCount": 310,
+                                    "engagement": 0.083,
+                                },
+                            }
+                        ]
+                    },
+                }
+            return {"ok": False, "status": 404}
+
+        with patch.object(li, "_get", side_effect=fake_get):
+            res = li.get_share_statistics(1735689600000, 1767225600000, "MONTH")
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["source"], "rest_timebound")
+            self.assertTrue(any("urn%3Ali%3Aorganization%3A106355456" in p for p in called_paths))
+            self.assertTrue(any("timeGranularityType:MONTH" in p for p in called_paths))
+
 
 if __name__ == "__main__":
     unittest.main()

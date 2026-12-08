@@ -217,12 +217,12 @@ class LinkedInCorporate:
         me = self.get_me()
         org = self.get_org_info()
         followers = self.get_follower_count()
+        follower_count = self.resolve_follower_count(followers_res=followers)
         connected = bool(me.get("ok") or org.get("ok"))
         person_name = ""
         if me.get("ok"):
             person_name = f"{me['data'].get('localizedFirstName', '')} {me['data'].get('localizedLastName', '')}".strip()
         org_name = org["data"].get("localizedName", "") if org.get("ok") else ""
-        follower_count = followers["data"].get("firstDegreeSize", 0) if followers.get("ok") else 0
         error_detail = ""
         if not connected:
             error_detail = org.get("error") or me.get("error") or "Falha na autenticação com o LinkedIn."
@@ -244,6 +244,20 @@ class LinkedInCorporate:
                 return {"ok": True, "data": r.json()}
             if _retry and self._try_auto_refresh(r.status_code, r.text):
                 return self._get(path, params=params, _retry=False)
+            return {"ok": False, "status": r.status_code, "error": r.text}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def _get_legacy_v2(self, path: str, params: dict = None, _retry: bool = True) -> dict:
+        """GET para endpoints /v2 legados usando Rest.li 1.0 (sem X-Restli-Protocol-Version 2.0.0)."""
+        try:
+            url = f"{LI_BASE}{path}"
+            headers = {"Authorization": f"Bearer {self.token}"}
+            r = requests.get(url, headers=headers, params=params, timeout=15)
+            if r.status_code == 200:
+                return {"ok": True, "data": r.json()}
+            if _retry and self._try_auto_refresh(r.status_code, r.text):
+                return self._get_legacy_v2(path, params=params, _retry=False)
             return {"ok": False, "status": r.status_code, "error": r.text}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -285,39 +299,124 @@ class LinkedInCorporate:
 
     # ─── r_organization_followers ─────────────────────────────────────────────
     def get_follower_count(self) -> dict:
-        """Número total de seguidores da organização."""
-        return self._get(
-            f"/v2/networkSizes/{self.org_urn}",
+        """Número total de seguidores da organização (REST v202604 com fallback v2)."""
+        encoded_org = urllib.parse.quote(self.org_urn, safe="")
+        res = self._get(f"/rest/networkSizes/{encoded_org}?edgeType=COMPANY_FOLLOWED_BY_MEMBER")
+        if res.get("ok"):
+            return res
+        return self._get_legacy_v2(
+            f"/v2/networkSizes/{encoded_org}",
             params={"edgeType": "CompanyFollowedByMember"},
         )
+
+    def resolve_follower_count(
+        self, followers_res: Optional[dict] = None, stats_res: Optional[dict] = None
+    ) -> int:
+        """Retorna total de seguidores com fallback automático para followerStatistics."""
+        f_res = followers_res if followers_res is not None else self.get_follower_count()
+        if f_res.get("ok"):
+            size = f_res.get("data", {}).get("firstDegreeSize", 0)
+            if size:
+                return int(size)
+
+        s_res = stats_res if stats_res is not None else self.get_follower_statistics()
+        stats_data = s_res.get("data", {}) if s_res.get("ok") else {}
+        elements = stats_data.get("elements") or []
+        if elements:
+            el = elements[0]
+            for bucket_key in (
+                "followerCountsByStaffCountRange",
+                "followerCountsByIndustry",
+                "followerCountsByFunction",
+                "followerCountsBySeniority",
+                "followerCountsByGeoCountry",
+            ):
+                buckets = el.get(bucket_key) or []
+                if buckets:
+                    total = sum(
+                        (
+                            b.get("followerCounts", {}).get("organicFollowerCount", 0)
+                            + b.get("followerCounts", {}).get("paidFollowerCount", 0)
+                        )
+                        for b in buckets
+                    )
+                    if total:
+                        return int(total)
+        return 0
 
     # ─── r_organization_social ────────────────────────────────────────────────
     def get_follower_statistics(self) -> dict:
         """Breakdown de seguidores por indústria, seniority, função, etc."""
-        return self._get(
+        encoded_org = urllib.parse.quote(self.org_urn, safe="")
+        res = self._get(
+            f"/rest/organizationalEntityFollowerStatistics?q=organizationalEntity&organizationalEntity={encoded_org}"
+        )
+        if res.get("ok"):
+            return res
+        return self._get_legacy_v2(
             "/v2/organizationalEntityFollowerStatistics",
             params={"q": "organizationalEntity", "organizationalEntity": self.org_urn},
         )
 
     # ─── r_organization_social_feed ───────────────────────────────────────────
     def get_share_statistics(self, start_ms: int, end_ms: int, granularity: str = "MONTH") -> dict:
-        """Analytics de posts: impressões, engagement, shares por período."""
-        return self._get(
+        """Analytics de posts: impressões, engagement, shares por período (Rest.li 2.0 + fallback v2 + lifetime)."""
+        encoded_org = urllib.parse.quote(self.org_urn, safe="")
+        # 1. Versioned REST API (Rest.li 2.0 tuple syntax — não percent-encodar parênteses/vírgulas)
+        rest_path = (
+            f"/rest/organizationalEntityShareStatistics"
+            f"?q=organizationalEntity&organizationalEntity={encoded_org}"
+            f"&timeIntervals=(timeRange:(start:{int(start_ms)},end:{int(end_ms)}),timeGranularityType:{granularity})"
+        )
+        res = self._get(rest_path)
+        if res.get("ok") and res.get("data", {}).get("elements"):
+            res["source"] = "rest_timebound"
+            return res
+
+        # 2. Legacy /v2 com headers Rest.li 1.0 (dot-notation)
+        v2_res = self._get_legacy_v2(
             "/v2/organizationalEntityShareStatistics",
             params={
                 "q": "organizationalEntity",
                 "organizationalEntity": self.org_urn,
                 "timeIntervals.timeGranularityType": granularity,
-                "timeIntervals.timeRange.start": start_ms,
-                "timeIntervals.timeRange.end": end_ms,
+                "timeIntervals.timeRange.start": int(start_ms),
+                "timeIntervals.timeRange.end": int(end_ms),
             },
         )
+        if v2_res.get("ok") and v2_res.get("data", {}).get("elements"):
+            v2_res["source"] = "v2_timebound"
+            return v2_res
+
+        # 3. Fallback lifetime (sem timeIntervals) — garante totais acumulados mesmo se janela mensal vier vazia
+        life_rest = self._get(
+            f"/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity={encoded_org}"
+        )
+        if life_rest.get("ok") and life_rest.get("data", {}).get("elements"):
+            life_rest["source"] = "rest_lifetime"
+            return life_rest
+
+        life_v2 = self._get_legacy_v2(
+            "/v2/organizationalEntityShareStatistics",
+            params={"q": "organizationalEntity", "organizationalEntity": self.org_urn},
+        )
+        if life_v2.get("ok") and life_v2.get("data", {}).get("elements"):
+            life_v2["source"] = "v2_lifetime"
+            return life_v2
+
+        # Se algum respondeu 200 com elements=[], retornar ok=True (página sem posts/métricas no período)
+        for candidate in (res, v2_res, life_rest, life_v2):
+            if candidate.get("ok"):
+                candidate["source"] = "empty"
+                return candidate
+
+        return res if not res.get("ok") else v2_res
 
     def get_share_statistics_last_12m(self) -> dict:
         """Últimos 12 meses de analytics de posts."""
         now = int(datetime.utcnow().timestamp() * 1000)
-        # 12 meses ≈ 365 dias em ms (limite da API: max 13 meses)
-        start = now - (365 * 24 * 60 * 60 * 1000)
+        # 360 dias em ms (seguro dentro do limite máximo de 12 meses da API)
+        start = now - (360 * 24 * 60 * 60 * 1000)
         return self.get_share_statistics(start, now, "MONTH")
 
     # ─── w_organization_social + w_organization_social_feed ───────────────────
@@ -669,8 +768,12 @@ class LinkedInCorporate:
 
     # ─── r_1st_connections_size ───────────────────────────────────────────────
     def get_network_size(self) -> dict:
-        return self._get(
-            f"/v2/networkSizes/{self.person_urn}",
+        encoded_person = urllib.parse.quote(self.person_urn, safe="")
+        res = self._get(f"/rest/networkSizes/{encoded_person}?edgeType=FIRST_DEGREE_CONNECTIONS")
+        if res.get("ok"):
+            return res
+        return self._get_legacy_v2(
+            f"/v2/networkSizes/{encoded_person}",
             params={"edgeType": "FIRST_DEGREE_CONNECTIONS"},
         )
 
@@ -679,7 +782,7 @@ class LinkedInCorporate:
         """Visualizações do perfil pessoal (últimos 30 dias)."""
         now = int(datetime.utcnow().timestamp() * 1000)
         start = now - (30 * 24 * 60 * 60 * 1000)
-        return self._get(
+        return self._get_legacy_v2(
             "/v2/memberNetworkProfileAnalytics",
             params={
                 "q": "member",
@@ -695,7 +798,7 @@ class LinkedInCorporate:
         """Analytics dos posts pessoais (últimos 30 dias)."""
         now = int(datetime.utcnow().timestamp() * 1000)
         start = now - (30 * 24 * 60 * 60 * 1000)
-        return self._get(
+        return self._get_legacy_v2(
             "/v2/memberPostAnalytics",
             params={
                 "q": "member",
@@ -710,13 +813,10 @@ class LinkedInCorporate:
     def get_dashboard_summary(self) -> dict:
         """Agrega dados principais para o dashboard executivo."""
         followers = self.get_follower_count()
+        follower_count = self.resolve_follower_count(followers_res=followers)
         stats = self.get_share_statistics_last_12m()
         org = self.get_org_info()
         me = self.get_me()
-
-        follower_count = 0
-        if followers.get("ok"):
-            follower_count = followers["data"].get("firstDegreeSize", 0)
 
         total_impressions = 0
         total_engagement = 0.0
@@ -725,7 +825,8 @@ class LinkedInCorporate:
         monthly_data = []
 
         if stats.get("ok"):
-            for el in stats["data"].get("elements", []):
+            elements = stats["data"].get("elements", [])
+            for el in elements:
                 s = el.get("totalShareStatistics", {})
                 total_impressions += s.get("impressionCount", 0)
                 total_likes += s.get("likeCount", 0)
@@ -742,7 +843,7 @@ class LinkedInCorporate:
                     "engagement": round(s.get("engagement", 0.0) * 100, 2),
                 })
 
-        org_name = "VisionAi"
+        org_name = "VisionAI"
         org_vanity = "visionaicombr"
         if org.get("ok"):
             org_name = org["data"].get("localizedName", org_name)
@@ -771,4 +872,10 @@ class LinkedInCorporate:
                 "avg_engagement_pct": round(total_engagement / max(len(monthly_data), 1) * 100, 2),
             },
             "monthly_data": monthly_data,
+            "diagnostics": {
+                "share_stats_ok": bool(stats.get("ok")),
+                "share_stats_source": stats.get("source", ""),
+                "share_stats_status": stats.get("status"),
+                "share_stats_error": (stats.get("error") or "")[:240] if not stats.get("ok") else "",
+            },
         }
