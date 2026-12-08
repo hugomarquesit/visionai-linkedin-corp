@@ -161,6 +161,21 @@ class TestMediaRendererAndBrandDNA(unittest.TestCase):
         tspans = wrap_svg_tspans("one two three four five six", max_chars=10, x=50, dy=20, max_lines=2)
         self.assertEqual(tspans.count("<tspan"), 2)
 
+        # Founder voice_mode must be 100% isolated from VisionAI / RTSP / <50ms corporate branding
+        b64_founder = generate_svg_banner(
+            "SAP Joule e Microsoft Copilot na prática",
+            database.DEFAULT_BRAND_DNA,
+            category="Arquitetura Enterprise",
+            voice_mode="founder",
+        )
+        svg_founder = base64.b64decode(b64_founder).decode("utf-8")
+        self.assertIn("Hugo Marques", svg_founder)
+        self.assertIn("linkedin.com/in/hugomarques", svg_founder)
+        self.assertNotIn("VisionAI", svg_founder)
+        self.assertNotIn("visionai.com.br", svg_founder)
+        self.assertNotIn("RTSP", svg_founder)
+        self.assertNotIn("50ms", svg_founder)
+
     def test_clean_post_content_preserves_hashtags_and_fixes_missing_first_hash(self):
         from gemini_studio import _clean_post_content
         raw = "## Título\n\nTexto **forte**.\n\nVisaoComputacional #EdgeAI #VisionAI"
@@ -199,10 +214,13 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
         rss_xml = b"""<rss><channel><item>
           <title>Edge AI cresce 40% na industria</title>
           <link>https://example.com/news/1</link>
+          <description>&lt;a href=&quot;https://example.com&quot;&gt;SAP Joule &amp;amp; Copilot&lt;/a&gt;&amp;nbsp;&amp;nbsp;TechNews</description>
           <source>TechNews</source>
         </item></channel></rss>"""
         news = parse_rss_news(rss_xml, limit=5)
         self.assertEqual(len(news), 1)
+        self.assertNotIn("&nbsp;", news[0]["snippet"])
+        self.assertIn("SAP Joule & Copilot", news[0]["snippet"])
         self.assertEqual(news[0]["source"], "TechNews")
 
     def test_zero_active_providers_fails_fast(self):

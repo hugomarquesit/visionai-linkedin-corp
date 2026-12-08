@@ -102,27 +102,49 @@ def wrap_svg_tspans(text: str, max_chars: int, x: int, dy: int, max_lines: int =
     )
 
 
-def generate_svg_banner(title: str, brand_dna: dict, category: str = "Engenharia de IA") -> str:
-    """Clean Swiss-Industrial 1200x630 fallback card matching visionai.com.br light aesthetic."""
-    logo_b64 = load_official_logo_b64()
-    logo_tag = (
-        f'<image href="data:image/png;base64,{logo_b64}" x="0" y="0" width="40" height="40"/>'
-        if logo_b64
-        else '<rect x="0" y="0" width="40" height="40" rx="8" fill="#0F172A"/>'
-    )
+def generate_svg_banner(
+    title: str,
+    brand_dna: dict,
+    category: str = "Engenharia de IA",
+    voice_mode: str = "corporate",
+) -> str:
+    """Clean Swiss-Industrial 1200x630 fallback card, strictly isolated between VisionAI and Hugo Marques."""
+    is_founder = voice_mode == "founder"
 
-    first_line = (title or "Visão computacional na operação real.").strip().split("\n")[0]
+    first_line = (
+        title or ("Arquitetura Enterprise & IA." if is_founder else "Visão computacional na operação real.")
+    ).strip().split("\n")[0]
     clean_title = first_line.replace("#", "").replace("**", "").strip()
     if len(clean_title) > 85:
         clean_title = clean_title[:82] + "..."
 
-    company = html.escape(brand_dna.get("company_name", "VisionAI"))
-    website = html.escape(
-        brand_dna.get("website_url", "visionai.com.br")
-        .replace("https://", "")
-        .replace("http://", "")
-        .rstrip("/")
-    )
+    if is_founder:
+        logo_tag = (
+            '<rect x="0" y="0" width="40" height="40" rx="8" fill="#0F172A"/>'
+            '<text x="20" y="27" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" '
+            'font-size="16" fill="#FFFFFF" text-anchor="middle">HM</text>'
+        )
+        header_name = "Hugo Marques"
+        badge_text = html.escape((category or "Arquitetura & IA")[:32])
+        footer_left = "Arquitetura Enterprise · IA Aplicada · Liderança Técnica"
+        footer_right = "linkedin.com/in/hugomarques"
+    else:
+        logo_b64 = load_official_logo_b64()
+        logo_tag = (
+            f'<image href="data:image/png;base64,{logo_b64}" x="0" y="0" width="40" height="40"/>'
+            if logo_b64
+            else '<rect x="0" y="0" width="40" height="40" rx="8" fill="#0F172A"/>'
+        )
+        header_name = html.escape(brand_dna.get("company_name", "VisionAI"))
+        badge_text = html.escape((category or "Engenharia de IA")[:32])
+        footer_left = "Engenharia de IA desenvolvida no Brasil · Edge local &lt;50ms · 24/7"
+        footer_right = html.escape(
+            brand_dna.get("website_url", "visionai.com.br")
+            .replace("https://", "")
+            .replace("http://", "")
+            .rstrip("/")
+        )
+
     title_tspans = wrap_svg_tspans(clean_title, max_chars=32, x=90, dy=58, max_lines=3)
 
     svg_code = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
@@ -130,14 +152,14 @@ def generate_svg_banner(title: str, brand_dna: dict, category: str = "Engenharia
   <rect x="44" y="44" width="1112" height="542" rx="16" fill="{BRAND_PALETTE['light_surface']}" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1.5"/>
   <g transform="translate(90, 92)">
     {logo_tag}
-    <text x="54" y="29" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="24" fill="{BRAND_PALETTE['light_ink']}">{company}</text>
+    <text x="54" y="29" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="24" fill="{BRAND_PALETTE['light_ink']}">{header_name}</text>
   </g>
-  <text x="1110" y="121" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{html.escape(category[:32])}</text>
+  <text x="1110" y="121" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{badge_text}</text>
   <line x1="90" y1="158" x2="1110" y2="158" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1"/>
   <text x="90" y="248" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="46" fill="{BRAND_PALETTE['light_ink']}">{title_tspans}</text>
   <rect x="90" y="468" width="72" height="4" rx="2" fill="{BRAND_PALETTE['forest_green']}"/>
-  <text x="90" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="16" fill="{BRAND_PALETTE['light_muted']}">Engenharia de IA desenvolvida no Brasil · Edge local &lt;50ms · 24/7</text>
-  <text x="1110" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{BRAND_PALETTE['light_ink']}" text-anchor="end">{website}</text>
+  <text x="90" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="16" fill="{BRAND_PALETTE['light_muted']}">{footer_left}</text>
+  <text x="1110" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{BRAND_PALETTE['light_ink']}" text-anchor="end">{footer_right}</text>
 </svg>"""
     return base64.b64encode(svg_code.encode("utf-8")).decode("utf-8")
 

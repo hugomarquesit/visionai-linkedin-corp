@@ -968,7 +968,7 @@ class LLMGateway:
         return self.generate_text(grounded_prompt, temperature=temperature, max_tokens=max_tokens, tier="flagship")
 
     # ── Image Generation Adapters (NVIDIA GenAI FLUX + Gemini Image) ─────────
-    def _call_nvidia_image(self, model_id: str, prompt: str, timeout: int = 60) -> bytes:
+    def _call_nvidia_image(self, model_id: str, prompt: str, timeout: int = 32) -> bytes:
         api_key = self.config.get("nvidia_api_key", "")
         if not api_key:
             raise RuntimeError("NVIDIA_API_KEY não configurada.")
@@ -980,26 +980,38 @@ class LLMGateway:
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
-        payload = {
-            "prompt": prompt,
-            "width": spec.get("default_width", 1024),
-            "height": spec.get("default_height", 1024),
-            "steps": spec.get("default_steps", 4),
-        }
+        # NVIDIA FLUX API enforces max 800 characters on prompt (HTTP 422 otherwise)
+        safe_prompt = re.sub(r"\s+", " ", (prompt or "")).strip()[:720]
 
-        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
-        if resp.status_code != 200:
-            raise RuntimeError(f"NVIDIA Image API {resp.status_code}: {resp.text[:300]}")
+        def _invoke(p_text: str):
+            payload = {
+                "prompt": p_text[:720],
+                "width": spec.get("default_width", 1024),
+                "height": spec.get("default_height", 1024),
+                "steps": spec.get("default_steps", 4),
+            }
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            if resp.status_code != 200:
+                raise RuntimeError(f"NVIDIA Image API {resp.status_code}: {resp.text[:300]}")
+            data = resp.json()
+            b64_img = None
+            if isinstance(data.get("artifacts"), list) and data["artifacts"]:
+                b64_img = data["artifacts"][0].get("base64")
+            elif data.get("image"):
+                b64_img = data["image"]
+            elif isinstance(data.get("data"), list) and data["data"]:
+                b64_img = data["data"][0].get("b64_json")
+            return b64_img, data
 
-        data = resp.json()
-        # Handle standard NVIDIA GenAI response shapes
-        b64_img = None
-        if isinstance(data.get("artifacts"), list) and data["artifacts"]:
-            b64_img = data["artifacts"][0].get("base64")
-        elif data.get("image"):
-            b64_img = data["image"]
-        elif isinstance(data.get("data"), list) and data["data"]:
-            b64_img = data["data"][0].get("b64_json")
+        b64_img, data = _invoke(safe_prompt)
+        if not b64_img:
+            # Retry once with a clean, neutral editorial photograph prompt if filtered/empty
+            fallback_prompt = (
+                "Editorial architectural photograph of a modern glass and warm walnut office workspace, "
+                "minimalist desk with sleek aluminum laptop, natural directional morning window light, "
+                "50mm lens, shallow depth of field, high-end magazine photography"
+            )
+            b64_img, data = _invoke(fallback_prompt)
 
         if not b64_img:
             raise RuntimeError(f"Resposta da NVIDIA Image API sem base64: chaves={list(data.keys())}")

@@ -308,14 +308,15 @@ async function generatePostFromTrend(idx, target = 'organization') {
   if ($('gen-publish-target')) $('gen-publish-target').value = target;
   if ($('gen-voice-mode')) $('gen-voice-mode').value = (target === 'member') ? 'founder' : 'corporate';
   if ($('gen-art-style') && target === 'member') $('gen-art-style').value = 'editorial_executive';
+  // Desliga pesquisa web redundante pois já temos os dados reais do Radar (evita timeout 524!)
+  if ($('gen-web-research')) $('gen-web-research').checked = false;
+  if (typeof syncVoiceAndTarget === 'function') syncVoiceAndTarget();
 
-  // Se o usuário já rodou "Ler & Resumir", injeta o briefing real + ângulo escolhido no tema
-  if (item._briefing) {
-    const angle = target === 'member' ? item._briefing.angle_hugo : item._briefing.angle_visionai;
-    item.suggested_topic = `${item.title} | Resumo: ${item._briefing.executive_summary || ''} | Ângulo: ${angle || ''}`.substring(0, 520);
-  } else {
-    item.suggested_topic = `${item.title}${item.summary ? ' — ' + item.summary : ''}`.substring(0, 420);
-  }
+  // Se o usuário já rodou "Ler & Resumir", injeta o briefing real + ângulo escolhido (corte limpo por palavra)
+  const rawTopic = item._briefing
+    ? `${item.title} | ${item._briefing.executive_summary || ''} | Ângulo: ${target === 'member' ? (item._briefing.angle_hugo || '') : (item._briefing.angle_visionai || '')}`
+    : `${item.title}${item.summary ? ' — ' + item.summary : ''}`;
+  item.suggested_topic = rawTopic.length > 380 ? rawTopic.substring(0, 380).replace(/\s+\S*$/, '') : rawTopic;
 
   if (item.source_url) {
     if ($('gen-content-objective')) $('gen-content-objective').value = 'educativo_academic';
@@ -1404,6 +1405,9 @@ function loadPostIntoStudioCanvas({ topic = '', content = '', image_base64 = '',
   if ($('live-editor-box')) $('live-editor-box').classList.remove('hidden');
   if ($('gen-actions')) $('gen-actions').classList.remove('hidden');
   if ($('gen-meta')) $('gen-meta').classList.remove('hidden');
+  if (typeof updateLiveCanvasAuthorHeader === 'function') {
+    updateLiveCanvasAuthorHeader($('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate');
+  }
 
   if (image_base64) {
     updateMediaDisplay(image_base64, image_mime || 'image/jpeg', media_type || 'image');
@@ -1552,18 +1556,20 @@ function updateMediaDisplay(b64, mime, mediaType = 'image', description = null) 
     imgEl.classList.remove('hidden');
 
     const cleanB64 = b64.trim();
-    const isSvg = cleanB64.startsWith('<svg') || cleanB64.includes('<?xml') || cleanB64.includes('<svg');
-    if (isSvg) {
+    const isSvg = (mime && mime.includes('svg')) || cleanB64.startsWith('<svg') || cleanB64.startsWith('PHN2Z');
+    if (cleanB64.startsWith('<svg') || cleanB64.includes('<?xml')) {
       imgEl.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleanB64)}`;
     } else {
-      const actualMime = (mime && !mime.includes('video')) ? mime : 'image/jpeg';
+      const actualMime = (mime && !mime.includes('video')) ? mime : (isSvg ? 'image/svg+xml' : 'image/jpeg');
       imgEl.src = cleanB64.startsWith('data:') ? cleanB64 : `data:${actualMime};base64,${cleanB64}`;
     }
     if (badgeEl) {
-      if (description) {
+      if (isSvg) {
+        badgeEl.textContent = '⚠️ Card Fallback (clique em 🖼️ Refazer Foto)';
+      } else if (description) {
         badgeEl.innerHTML = `📸 <strong>Fotografia Editorial:</strong> ${escapeHtml(description)}`;
       } else {
-        badgeEl.textContent = '📸 Fotografia Editorial FLUX (VisionAI)';
+        badgeEl.textContent = '📸 Fotografia Editorial FLUX';
       }
     }
   }
@@ -1592,7 +1598,8 @@ async function generatePost() {
 
   if ($('gen-empty-state')) {
     $('gen-empty-state').classList.remove('hidden');
-    $('gen-empty-state').innerHTML = `<div class="empty-icon" style="animation:spin 1s linear infinite">✦</div><p>${webResearch ? 'Pesquisando notícias e dados ao vivo na web...' : 'A IA está criando o seu texto corporativo e peça visual. Por favor, aguarde...'}</p>`;
+    const authorLabel = voice === 'founder' ? 'post pessoal (Hugo Marques)' : 'texto corporativo (VisionAI)';
+    $('gen-empty-state').innerHTML = `<div class="empty-icon" style="animation:spin 1s linear infinite">✦</div><p>${webResearch ? 'Pesquisando notícias e dados ao vivo na web...' : `A IA está criando o seu ${authorLabel} e peça visual. Por favor, aguarde...`}</p>`;
   }
 
   try {
@@ -1616,6 +1623,9 @@ async function generatePost() {
     setLoading('gen-btn-text', 'gen-spinner', false, '✦ Gerar Post & Criativo Visual');
 
     if (ok && data && data.content) {
+      if (typeof updateLiveCanvasAuthorHeader === 'function') {
+        updateLiveCanvasAuthorHeader(voice);
+      }
       if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
       if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
 
@@ -1645,6 +1655,9 @@ async function generatePost() {
         }
       }
       if ($('gen-meta')) $('gen-meta').classList.remove('hidden');
+  if (typeof updateLiveCanvasAuthorHeader === 'function') {
+    updateLiveCanvasAuthorHeader($('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate');
+  }
       if ($('gen-actions')) $('gen-actions').classList.remove('hidden');
       showToast('Criativo gerado com sucesso!', 'success');
       if (typeof loadDrafts === 'function') loadDrafts();
@@ -1742,6 +1755,27 @@ function openScheduleModal() {
 window.publishGeneratedPost = publishGeneratedPost;
 window.openScheduleModal = openScheduleModal;
 
+function updateLiveCanvasAuthorHeader(voiceMode) {
+  const isFounder = voiceMode === 'founder';
+  const av = $('li-preview-avatar');
+  const au = $('li-preview-author');
+  const sub = $('li-preview-sub');
+  if (av) {
+    av.textContent = isFounder ? 'HM' : 'V';
+    av.style.background = isFounder ? 'linear-gradient(135deg, #a78bfa, #38bdf8)' : 'linear-gradient(135deg, #9EFF00, #00E5FF)';
+  }
+  if (au) {
+    au.innerHTML = isFounder
+      ? 'Hugo Marques <span class="li-badge" style="color:#a78bfa; font-size:12px;">• Perfil Pessoal</span>'
+      : 'VisionAI <span class="li-badge" style="color:#9EFF00; font-size:12px;">✓ Org</span>';
+  }
+  if (sub) {
+    sub.textContent = isFounder
+      ? 'Tecnologia, Arquitetura Enterprise & IA • 1.332 seguidores'
+      : 'Engenharia de IA Aplicada • visionai.com.br';
+  }
+}
+
 function syncVoiceAndTarget() {
   const voice = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
   if ($('gen-publish-target')) {
@@ -1750,6 +1784,7 @@ function syncVoiceAndTarget() {
   if ($('gen-art-style') && voice === 'founder' && $('gen-art-style').value === 'photo') {
     $('gen-art-style').value = 'editorial_executive';
   }
+  updateLiveCanvasAuthorHeader(voice);
 }
 window.syncVoiceAndTarget = syncVoiceAndTarget;
 
@@ -1817,11 +1852,14 @@ async function regenerateMediaFromText(forcedMediaType = null) {
 
     if (ok && data && data.image_base64) {
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || targetMedia);
+      const isSvgFb = (data.image_mime || '').includes('svg') || data.image_model === 'svg-fallback';
       showToast(
-        (data.image_mime || '').includes('video')
-          ? 'Vídeo MP4 gerado e sincronizado no Live Canvas!'
-          : 'Nova foto FLUX gerada e sincronizada no Live Canvas!',
-        'success'
+        isSvgFb
+          ? 'NVIDIA FLUX indisponível neste segundo — exibindo card editorial fallback. Tente novamente em instantes.'
+          : ((data.image_mime || '').includes('video')
+            ? 'Vídeo MP4 gerado e sincronizado no Live Canvas!'
+            : 'Nova foto FLUX gerada e sincronizada no Live Canvas!'),
+        isSvgFb ? 'warning' : 'success'
       );
     } else {
       showToast('Erro ao gerar nova mídia. Tente novamente.', 'error');

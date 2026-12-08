@@ -188,14 +188,10 @@ class GeminiStudio:
         voice_mode: str = "corporate",
     ) -> Tuple[str, str, str]:
         dna = get_brand_dna_dict()
-        clean_prompt = prompt.replace("\n", " ").strip()
-        anti_slop_visual = (
-            ", authentic documentary editorial photography, natural lighting, 50mm lens, "
-            "NO cyberpunk, NO neon glow, NO glowing brains, NO sci-fi robots, NO holographic HUD, "
-            "NO text, NO letters, NO words, NO logos, NO watermarks"
-        )
-        if "no cyberpunk" not in clean_prompt.lower():
-            clean_prompt += anti_slop_visual
+        clean_prompt = re.sub(r"\s+", " ", (prompt or "")).strip()[:580]
+        if "editorial photography" not in clean_prompt.lower():
+            clean_prompt = f"{clean_prompt}, clean editorial photography, natural lighting, 50mm lens, no text"
+        clean_prompt = clean_prompt[:700]
 
         img_bytes, used_model = self.gateway.generate_image_bytes(clean_prompt)
         if img_bytes:
@@ -211,7 +207,11 @@ class GeminiStudio:
             )
             return b64, mime, used_model
 
-        return generate_svg_banner(pt_title, brand_dna=dna, category=category), "image/svg+xml", "svg-fallback"
+        return (
+            generate_svg_banner(pt_title, brand_dna=dna, category=category, voice_mode=voice_mode),
+            "image/svg+xml",
+            "svg-fallback",
+        )
 
     def _build_visual_prompt(
         self,
@@ -259,16 +259,16 @@ class GeminiStudio:
         style_hint = style_map.get(effective_style, style_map["auto"])
         hint_block = f"\nUSER VISUAL DIRECTION (HIGHEST PRIORITY — FOLLOW THIS SCENE): {custom_visual_hint}\n" if custom_visual_hint else ""
         prompt = (
-            "You are an award-winning Art Director for MIT Technology Review & Monocle. Read the FINAL LinkedIn post below and write ONE concrete English photography prompt (max 65 words) that VISUALLY illustrates the exact subject and metaphor of this post.\n"
-            f"POST TOPIC: {topic}\n"
-            f"FINAL POST TEXT:\n{post_text[:950]}\n"
+            "You are an award-winning Art Director for MIT Technology Review & Monocle. Read the FINAL LinkedIn post below and write ONE concrete, concise English photography prompt (MAX 45 WORDS, under 350 characters) that VISUALLY illustrates the exact subject of this post.\n"
+            f"POST TOPIC: {topic[:160]}\n"
+            f"FINAL POST TEXT:\n{post_text[:800]}\n"
             f"{hint_block}"
             f"ART DIRECTION: {style_hint}\n"
             "STRICT RULES:\n"
-            "- NEVER use generic corporate clichés (NO two executives talking by a window, NO fake stock smiles, NO handshakes).\n"
-            "- Make the visual SPECIFIC to the post's actual subject (e.g., for SAP/ERP/AI integration: minimalist architectural studio shot of two intersecting glass/metal structures or sleek modern data architecture workspace; for Agro: real crop field; for CFTV: real industrial warehouse).\n"
-            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, ANY text, words, letters, UI charts, or logos.\n"
-            "Return ONLY the English photography prompt."
+            "- NEVER mention real company/brand names (no SAP, no Microsoft, no VisionAI) or people's names in the visual prompt.\n"
+            "- NEVER use generic corporate clichés (no two executives talking by a window, no handshakes, no cyberpunk, no neon, no text).\n"
+            "- Describe a clean physical photograph: Subject + Environment + Natural Light + Lens + Color Palette.\n"
+            "Return ONLY the short English photography prompt (max 45 words)."
         )
         raw = self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=190).strip()
         if not raw or raw.startswith("[Erro"):

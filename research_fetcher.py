@@ -96,16 +96,17 @@ def _unwrap_bing_url(raw_url: str) -> str:
 
 def parse_rss_news(xml_content: bytes, limit: int = 8) -> List[dict]:
     """Parses standard RSS 2.0 XML (Google News / Bing News) into structured article dicts."""
+    import html as _html
     root = ET.fromstring(xml_content)
     items: List[dict] = []
     for item in root.findall(".//item")[:limit]:
-        raw_title = (item.findtext("title") or "").strip()
+        raw_title = _html.unescape((item.findtext("title") or "").strip())
         raw_link = (item.findtext("link") or "").strip()
         link = _unwrap_bing_url(raw_link)
         pub_date = (item.findtext("pubDate") or "").strip()
-        desc = (item.findtext("description") or "").strip()
-        # Strip HTML tags from RSS description snippet
-        clean_desc = re.sub(r"<[^>]+>", " ", desc)
+        desc = _html.unescape((item.findtext("description") or "").strip())
+        # Strip HTML tags & non-breaking spaces from RSS description snippet
+        clean_desc = re.sub(r"<[^>]+>", " ", desc).replace("\xa0", " ")
         clean_desc = re.sub(r"\s+", " ", clean_desc).strip()[:320]
 
         source_el = item.find("source")
