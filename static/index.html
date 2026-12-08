@@ -496,10 +496,18 @@
                 <div id="gen-text-content" class="li-post-body" style="color:#e2e8f0; font-size:14px; line-height:1.6; white-space:pre-wrap; margin-bottom:16px;"></div>
 
                 <!-- Attached Media Image/Banner/Video -->
-                <div id="gen-image-container" class="li-post-media hidden" style="position:relative; border-radius:8px; overflow:hidden; margin-bottom:16px; background:#020617; border:1px solid #334155;">
-                  <img id="gen-image" src="" alt="Criativo visual gerado" class="hidden" style="width:100%; max-height:480px; object-fit:cover; display:block;" />
-                  <video id="gen-video" controls class="hidden" style="width:100%; max-height:440px; background:#000; display:block;"></video>
-                  <div class="image-badge" id="media-type-badge" style="position:absolute; bottom:10px; right:10px; background:rgba(15,23,42,0.85); color:#9EFF00; padding:4px 10px; border-radius:12px; font-size:11px; font-weight:700; backdrop-filter:blur(4px); border:1px solid rgba(158,255,0,0.3);">✨ Criativo Visual Gerado para a VisionAI</div>
+                <div id="gen-image-container" class="li-post-media hidden" style="position:relative; border-radius:8px; overflow:hidden; margin-bottom:12px; background:#020617; border:1px solid #334155; min-height:120px;">
+                  <div id="gen-media-loading" class="hidden" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(2,6,23,0.82); color:#9EFF00; font-size:13px; font-weight:700; z-index:4; padding:16px; text-align:center;">⏳ Gerando nova mídia alinhada ao post...</div>
+                  <img id="gen-image" src="" alt="Criativo visual gerado" class="hidden" style="width:100%; max-height:540px; object-fit:contain; background:#020617; display:block;" />
+                  <video id="gen-video" controls class="hidden" style="width:100%; max-height:480px; background:#000; display:block;"></video>
+                  <div class="image-badge" id="media-type-badge" style="position:absolute; bottom:10px; right:10px; background:rgba(15,23,42,0.85); color:#9EFF00; padding:4px 10px; border-radius:12px; font-size:11px; font-weight:700; backdrop-filter:blur(4px); border:1px solid rgba(158,255,0,0.3);">✨ Criativo Visual</div>
+                </div>
+
+                <!-- Barra rápida de direção visual + refazer imagem/vídeo direto no Live Canvas -->
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; background:rgba(2,6,23,0.55); padding:8px 10px; border-radius:8px; border:1px solid #1e293b;">
+                  <input type="text" id="custom-visual-hint" class="input-field" style="flex:1; min-width:190px; padding:7px 10px; font-size:12px; background:#0f172a;" placeholder="Opcional: descreva a cena da foto (ex: arquitetura minimalista de dados, mesa de engenheiro...)" />
+                  <button type="button" class="btn-mini primary" id="quick-regen-img-btn" onclick="regenerateMediaFromText('image')">🖼️ Refazer Foto</button>
+                  <button type="button" class="btn-mini" id="quick-regen-vid-btn" style="border-color:#a78bfa; color:#c4b5fd;" onclick="regenerateMediaFromText('video')">🎥 Gerar Vídeo MP4</button>
                 </div>
 
                 <!-- LinkedIn Post Reactions Bar -->
@@ -1227,6 +1235,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=460"></script>
+<script src="/static/app.js?v=461"></script>
 </body>
 </html>

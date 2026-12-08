@@ -111,6 +111,16 @@ def _clean_post_content(text: str) -> str:
         return ""
     cleaned = re.sub(r"^```(?:markdown|text|json)?\s*", "", text.strip(), flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+    # Unwrap accidental raw JSON {"content": "..."} if LLM returned JSON on fallback
+    if cleaned.startswith("{") and '"content"' in cleaned:
+        parsed = parse_llm_json(cleaned, expect="object")
+        if isinstance(parsed, dict) and parsed.get("content"):
+            cleaned = str(parsed["content"]).strip()
+        else:
+            m = re.search(r'"content"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned, re.DOTALL)
+            if m:
+                cleaned = m.group(1).replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\").strip()
+    cleaned = cleaned.replace("\\n", "\n")
     cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", cleaned)
     # Strip markdown headings (e.g. "## Title") without corrupting hashtags ("#EdgeAI")
     cleaned = re.sub(r"^#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
@@ -204,19 +214,25 @@ class GeminiStudio:
         return generate_svg_banner(pt_title, brand_dna=dna, category=category), "image/svg+xml", "svg-fallback"
 
     def _build_visual_prompt(
-        self, topic: str, post_text: str, art_style: str = "auto", voice_mode: str = "corporate"
+        self,
+        topic: str,
+        post_text: str,
+        art_style: str = "auto",
+        voice_mode: str = "corporate",
+        custom_visual_hint: str = "",
     ) -> str:
         style_map = {
             "auto": (
-                "Bloomberg Businessweek / Monocle magazine editorial photography. Match the EXACT real-world subject of the post "
-                "(SAP/ERP/enterprise software -> modern glass-and-wood executive boardroom or solution architect at a clean desk; "
-                "factory/CFTV/EPI -> authentic industrial floor with operators wearing safety gear; agro -> sunlit real Brazilian crop field; "
-                "founder leadership -> candid minimalist workspace). Natural directional daylight, 50mm f/2.0 lens, refined neutral palette."
+                "MIT Technology Review / Wired / Monocle editorial photography. Create a DISTINCTIVE, concrete visual "
+                "directly illustrating the exact concept of the post (enterprise software/SAP/data architecture -> sleek architectural "
+                "glass reflections, precision minimalist workstation, modern server rack corridor with warm architectural light, or crisp conceptual still-life; "
+                "factory/CFTV/EPI -> authentic industrial floor with operators; agro -> sunlit real Brazilian crop field). "
+                "Natural directional light, 50mm f/2.0 lens, refined neutral palette."
             ),
             "editorial_executive": (
-                "High-end editorial photography in the style of Bloomberg Businessweek and Financial Times Weekend: "
-                "modern architectural glass, warm wood, concrete office or executive briefing room, natural side window light, "
-                "candid authentic professionals discussing strategy/ERP/AI architecture, 50mm lens, shallow depth of field, muted refined colors."
+                "Magazine-grade editorial photography (MIT Technology Review / Financial Times Weekend): "
+                "architectural minimalism, precision objects, clean workspace close-up, dramatic natural window shadows on walnut/concrete/glass, "
+                "50mm lens, shallow depth of field, muted refined colors — NEVER generic stock-photo people shaking hands or standing by windows."
             ),
             "photo": (
                 "Authentic documentary field photography (real Brazilian factory floor, modern logistics center, "
@@ -236,32 +252,27 @@ class GeminiStudio:
             ),
             "cinematic": (
                 "Grounded documentary film still, realistic enterprise or field operation, natural Kodak-like color grading, "
-                "authentic human presence, soft natural depth of field."
+                "soft natural depth of field."
             ),
         }
-        # If founder mode and art_style is auto, gently bias toward executive editorial unless topic is clearly factory/agro
         effective_style = art_style or "auto"
         style_hint = style_map.get(effective_style, style_map["auto"])
-        voice_hint = (
-            "Personal Founder / CTO thought leadership post (editorial, human, authentic executive atmosphere)."
-            if voice_mode == "founder"
-            else "VisionAI corporate engineering post (authoritative, grounded B2B operational realism)."
-        )
+        hint_block = f"\nUSER VISUAL DIRECTION (HIGHEST PRIORITY — FOLLOW THIS SCENE): {custom_visual_hint}\n" if custom_visual_hint else ""
         prompt = (
-            "You are an Art Director for Bloomberg Businessweek & Monocle. Read the FINAL LinkedIn post below and write ONE concrete English photography prompt (max 65 words) that DIRECTLY illustrates the exact scene, industry, and subject of this post.\n"
+            "You are an award-winning Art Director for MIT Technology Review & Monocle. Read the FINAL LinkedIn post below and write ONE concrete English photography prompt (max 65 words) that VISUALLY illustrates the exact subject and metaphor of this post.\n"
             f"POST TOPIC: {topic}\n"
-            f"FINAL POST TEXT:\n{post_text[:950]}\n\n"
-            f"PROFILE CONTEXT: {voice_hint}\n"
+            f"FINAL POST TEXT:\n{post_text[:950]}\n"
+            f"{hint_block}"
             f"ART DIRECTION: {style_hint}\n"
             "STRICT RULES:\n"
-            "- The visual scene MUST directly match the exact industry and subject of the FINAL POST TEXT (e.g., SAP/ERP -> enterprise tech office/boardroom; Agro -> real crop field; CFTV/EPI -> real warehouse/factory floor; WhatsApp/CRM -> real operations manager).\n"
-            "- Describe concrete physical elements: Subject + Real Environment + Natural Lighting + Camera/Lens + Color Palette.\n"
-            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, fake stock smiles, ANY text, words, letters, dashboards with text, or logos.\n"
+            "- NEVER use generic corporate clichés (NO two executives talking by a window, NO fake stock smiles, NO handshakes).\n"
+            "- Make the visual SPECIFIC to the post's actual subject (e.g., for SAP/ERP/AI integration: minimalist architectural studio shot of two intersecting glass/metal structures or sleek modern data architecture workspace; for Agro: real crop field; for CFTV: real industrial warehouse).\n"
+            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, ANY text, words, letters, UI charts, or logos.\n"
             "Return ONLY the English photography prompt."
         )
-        raw = self._ask_text(prompt, temperature=0.45, tier="fast", max_tokens=190).strip()
+        raw = self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=190).strip()
         if not raw or raw.startswith("[Erro"):
-            return f"Editorial documentary photograph in Bloomberg Businessweek style directly illustrating {topic[:90]}, natural window daylight, 50mm lens, clean architectural composition, NO cyberpunk, NO neon, NO text"
+            return f"Editorial architectural photograph in MIT Technology Review style illustrating {custom_visual_hint or topic[:90]}, natural directional daylight, 50mm lens, clean composition, NO cyberpunk, NO neon, NO text"
         return raw
 
     # ── Auto Topics ──────────────────────────────────────────────────────────
@@ -344,7 +355,8 @@ class GeminiStudio:
             content = _clean_post_content(str(parsed["content"]))
             headline = str(parsed.get("headline") or topic)[:90]
         else:
-            content = _clean_post_content(self._ask_text(prompt, temperature=0.75))
+            plain_prompt = prompt.rsplit("Retorne APENAS JSON:", 1)[0] + "\nResponda APENAS com o texto pronto do post em Português do Brasil (sem JSON, sem markdown)."
+            content = _clean_post_content(self._ask_text(plain_prompt, temperature=0.7))
             headline = topic[:90]
 
         content, quality_score, quality_notes = self._quality_gate(
@@ -507,9 +519,16 @@ class GeminiStudio:
         content_objective: str = "corporativo_sales",
         aspect_ratio: str = "4:5",
         voice_mode: str = "corporate",
+        custom_visual_hint: str = "",
     ) -> dict:
         headline = topic or (revised_text.strip().split("\n")[0][:85] if revised_text else "VisionAI Insights")
-        image_prompt = self._build_visual_prompt(headline, revised_text, art_style=art_style, voice_mode=voice_mode)
+        image_prompt = self._build_visual_prompt(
+            headline,
+            revised_text,
+            art_style=art_style,
+            voice_mode=voice_mode,
+            custom_visual_hint=custom_visual_hint,
+        )
         image_b64, image_mime, used_img_model = self._generate_visual(
             image_prompt,
             pt_title=headline,

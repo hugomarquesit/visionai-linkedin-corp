@@ -1767,11 +1767,22 @@ async function regenerateMediaFromText(forcedMediaType = null) {
   const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
   const aspectRatio = $('gen-aspect-ratio') ? $('gen-aspect-ratio').value : '4:5';
   const voiceMode = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
+  const customVisualHint = $('custom-visual-hint') ? $('custom-visual-hint').value.trim() : '';
 
   const imgBtn = $('regenerate-media-btn');
   const vidBtn = $('regenerate-video-btn');
-  if (imgBtn) imgBtn.disabled = true;
-  if (vidBtn) vidBtn.disabled = true;
+  const qImgBtn = $('quick-regen-img-btn');
+  const qVidBtn = $('quick-regen-vid-btn');
+  const loadingOverlay = $('gen-media-loading');
+  const container = $('gen-image-container');
+  if (container) container.classList.remove('hidden');
+  if (loadingOverlay) {
+    loadingOverlay.textContent = targetMedia === 'video'
+      ? '⏳ Gerando vídeo MP4 alinhado ao post (~18s)...'
+      : '⏳ Gerando nova fotografia FLUX alinhada ao post (~12s)...';
+    loadingOverlay.classList.remove('hidden');
+  }
+  [imgBtn, vidBtn, qImgBtn, qVidBtn].forEach(b => { if (b) b.disabled = true; });
   if (targetMedia === 'video' && vidBtn) vidBtn.textContent = '⏳ Gerando Vídeo MP4 (~18s)...';
   else if (imgBtn) imgBtn.textContent = '⏳ Gerando Nova Foto (~12s)...';
 
@@ -1792,14 +1803,17 @@ async function regenerateMediaFromText(forcedMediaType = null) {
         art_style: artStyle,
         aspect_ratio: aspectRatio,
         voice_mode: voiceMode,
+        custom_visual_hint: customVisualHint,
         topic: topic,
         tone: tone,
         content_objective: objective
       }),
     });
 
-    if (imgBtn) { imgBtn.disabled = false; imgBtn.textContent = '🖼️ Gerar Nova Foto'; }
-    if (vidBtn) { vidBtn.disabled = false; vidBtn.textContent = '🎥 Gerar Vídeo MP4'; }
+    [imgBtn, vidBtn, qImgBtn, qVidBtn].forEach(b => { if (b) b.disabled = false; });
+    if (imgBtn) imgBtn.textContent = '🖼️ Gerar Nova Foto';
+    if (vidBtn) vidBtn.textContent = '🎥 Gerar Vídeo MP4';
+    if (loadingOverlay) loadingOverlay.classList.add('hidden');
 
     if (ok && data && data.image_base64) {
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || targetMedia);
@@ -1813,8 +1827,10 @@ async function regenerateMediaFromText(forcedMediaType = null) {
       showToast('Erro ao gerar nova mídia. Tente novamente.', 'error');
     }
   } catch (e) {
-    if (imgBtn) { imgBtn.disabled = false; imgBtn.textContent = '🖼️ Gerar Nova Foto'; }
-    if (vidBtn) { vidBtn.disabled = false; vidBtn.textContent = '🎥 Gerar Vídeo MP4'; }
+    [imgBtn, vidBtn, qImgBtn, qVidBtn].forEach(b => { if (b) b.disabled = false; });
+    if (imgBtn) imgBtn.textContent = '🖼️ Gerar Nova Foto';
+    if (vidBtn) vidBtn.textContent = '🎥 Gerar Vídeo MP4';
+    if (loadingOverlay) loadingOverlay.classList.add('hidden');
     showToast('Erro de conexão ao gerar mídia.', 'error');
   }
 }

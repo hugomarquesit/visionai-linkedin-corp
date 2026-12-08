@@ -166,6 +166,7 @@ class RegenerateMediaPayload(BaseModel):
     art_style: Optional[str] = "auto"
     aspect_ratio: Optional[str] = "4:5"
     voice_mode: Optional[str] = "corporate"
+    custom_visual_hint: Optional[str] = ""
     topic: Optional[str] = ""
     tone: Optional[str] = "visionario"
     content_objective: Optional[str] = "corporativo_sales"
@@ -615,6 +616,7 @@ def regenerate_media(payload: RegenerateMediaPayload, _: bool = Depends(require_
         art_style=payload.art_style or "auto",
         aspect_ratio=payload.aspect_ratio or "4:5",
         voice_mode=payload.voice_mode or "corporate",
+        custom_visual_hint=payload.custom_visual_hint or "",
         topic=payload.topic or "",
         tone=payload.tone or "visionario",
         content_objective=payload.content_objective or "corporativo_sales",
