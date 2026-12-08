@@ -791,6 +791,8 @@ async function loadDashboard() {
     },
     options: chartOptions(),
   });
+
+  if (typeof loadGrowthAgentAudits === 'function') loadGrowthAgentAudits();
 }
 
 function chartOptions() {
@@ -2377,3 +2379,135 @@ function editWeeklyPackItem(idx) {
 window.generateWeeklyPackAction = generateWeeklyPackAction;
 window.approveAndScheduleWeeklyItem = approveAndScheduleWeeklyItem;
 window.editWeeklyPackItem = editWeeklyPackItem;
+
+// ═══════════════════════════════════════════════════════ GROWTH AGENT MONITOR
+let cachedAgentActions = [];
+
+function renderGrowthAgentReport(report) {
+  const body = $('agent-audit-body');
+  const badge = $('agent-health-badge');
+  const meta = $('agent-model-meta');
+  if (!body) return;
+
+  if (!report) {
+    if (badge) badge.textContent = 'Pronto para 1ª auditoria';
+    body.innerHTML = '<div class="empty-state" style="padding:18px;"><p style="margin:0;">Nenhuma auditoria registrada ainda. Clique em <b>"⚡ Executar Auditoria Agora"</b> (ou aguarde o ciclo diário automático).</p></div>';
+    return;
+  }
+
+  const score = Number(report.health_score || 0);
+  if (badge) {
+    badge.textContent = `Saúde Editorial: ${score}/100`;
+    badge.style.color = score >= 75 ? '#9EFF00' : score >= 50 ? '#fbbf24' : '#f87171';
+    badge.style.background = score >= 75 ? 'rgba(21,128,61,0.25)' : score >= 50 ? 'rgba(245,158,11,0.2)' : 'rgba(239,68,68,0.2)';
+  }
+  if (meta) {
+    const dt = report.created_at ? new Date(report.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const fbLabel = report.fallback_used ? ` (fallback automático de ${report.primary_model})` : '';
+    meta.textContent = `Modelo usado: ${report.model_used || report.primary_model}${fbLabel}${dt ? ' · ' + dt : ''}`;
+  }
+
+  const diagnosis = Array.isArray(report.diagnosis) ? report.diagnosis : [];
+  const actions = Array.isArray(report.actions) ? report.actions : [];
+  cachedAgentActions = actions;
+
+  const diagHtml = diagnosis.map(d => {
+    const sev = (d.severity || 'media').toLowerCase();
+    const color = sev === 'alta' ? '#f87171' : sev === 'baixa' ? '#9EFF00' : '#fbbf24';
+    return `
+      <div style="padding:8px 12px; border-radius:8px; background:rgba(2,6,23,0.55); border-left:3px solid ${color}; font-size:12.5px; color:#e2e8f0;">
+        <strong style="color:${color}; text-transform:uppercase; font-size:10.5px; letter-spacing:0.4px;">${escapeHtml(d.area || 'Análise')} · ${escapeHtml(sev)}</strong>
+        <div style="margin-top:3px; line-height:1.45;">${escapeHtml(d.finding || '')}</div>
+      </div>`;
+  }).join('');
+
+  const actionsHtml = actions.map((a, idx) => {
+    const pri = (a.priority || 'media').toLowerCase();
+    const priColor = pri === 'alta' ? '#9EFF00' : '#93c5fd';
+    return `
+      <div style="padding:12px; border-radius:8px; background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.16); display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+        <div style="flex:1; min-width:220px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+            <span style="font-size:10px; font-weight:700; text-transform:uppercase; color:${priColor}; background:rgba(158,255,0,0.12); padding:2px 7px; border-radius:8px;">${escapeHtml(a.category || 'marketing')} · ${escapeHtml(pri)}</span>
+            <strong style="font-size:13px; color:#f8fafc;">${escapeHtml(a.title || '')}</strong>
+          </div>
+          <div style="font-size:12px; color:#94a3b8; line-height:1.45;">${escapeHtml(a.rationale || '')}</div>
+        </div>
+        <button class="btn-primary btn-sm" id="btn-agent-act-${idx}" onclick="executeGrowthAgentAction(${idx})">
+          ✦ ${escapeHtml(a.cta_label || 'Gerar Post Corretivo')}
+        </button>
+      </div>`;
+  }).join('');
+
+  body.innerHTML = `
+    <div style="font-size:13.5px; color:#e2e8f0; line-height:1.55; background:rgba(2,6,23,0.45); padding:12px 14px; border-radius:8px; margin-bottom:12px;">
+      ${renderMarkdownLite(report.summary || '')}
+    </div>
+    ${diagHtml ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px; margin-bottom:14px;">${diagHtml}</div>` : ''}
+    ${actionsHtml ? `<div style="font-size:11.5px; text-transform:uppercase; letter-spacing:0.6px; color:#94a3b8; font-weight:700; margin-bottom:8px;">Ações Recomendadas (1 Clique · Aprovação Humana)</div><div style="display:flex; flex-direction:column; gap:8px;">${actionsHtml}</div>` : ''}
+  `;
+}
+
+async function loadGrowthAgentAudits() {
+  const { ok, data } = await apiFetch('/api/agent/audits?limit=5');
+  if (!ok) return;
+  renderGrowthAgentReport(data.latest || null);
+}
+
+async function runGrowthAgentAudit() {
+  const btn = $('btn-run-agent-audit');
+  const body = $('agent-audit-body');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Auditando métricas + posts...'; }
+  if (body) body.innerHTML = '<div class="empty-state" style="padding:18px;"><p class="chip-loading">🤖 Agente Monitor analisando Dashboard, 7 posts publicados e pipeline com skills VisionAI...</p></div>';
+  try {
+    const { ok, data } = await apiFetch('/api/agent/run', { method: 'POST' });
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Executar Auditoria Agora'; }
+    if (ok && data?.ok) {
+      renderGrowthAgentReport(data);
+      showToast(`Auditoria concluída (Saúde: ${data.health_score}/100)!`, 'success');
+    } else {
+      showToast('Erro ao executar auditoria do agente.', 'error');
+    }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Executar Auditoria Agora'; }
+    showToast('Erro de rede ao acionar Agente Monitor.', 'error');
+  }
+}
+
+async function executeGrowthAgentAction(idx) {
+  const action = cachedAgentActions[idx];
+  if (!action) return;
+  const btn = $(`btn-agent-act-${idx}`);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando rascunho...'; }
+  try {
+    const { ok, data } = await apiFetch('/api/agent/execute-action', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: action.title || '',
+        topic: action.suggested_topic || action.title || '',
+        objective: action.suggested_objective || 'engenharia_campo',
+      }),
+    });
+    if (btn) { btn.disabled = false; btn.textContent = `✦ ${action.cta_label || 'Gerar Post Corretivo'}`; }
+    if (ok && data?.content) {
+      if (typeof loadDrafts === 'function') loadDrafts();
+      switchTab('studio');
+      switchStudio('generate');
+      if ($('gen-topic')) $('gen-topic').value = action.suggested_topic || action.title || '';
+      if ($('gen-editable-text')) $('gen-editable-text').value = data.content || '';
+      if ($('gen-text-content')) $('gen-text-content').textContent = data.content || '';
+      if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
+      if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
+      showToast('Post corretivo gerado e salvo nos Rascunhos — revise ou gere a imagem FLUX!', 'success');
+    } else {
+      showToast('Não foi possível gerar o post corretivo.', 'error');
+    }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = `✦ ${action.cta_label || 'Gerar Post Corretivo'}`; }
+    showToast('Erro de rede ao executar ação do agente.', 'error');
+  }
+}
+
+window.loadGrowthAgentAudits = loadGrowthAgentAudits;
+window.runGrowthAgentAudit = runGrowthAgentAudit;
+window.executeGrowthAgentAction = executeGrowthAgentAction;

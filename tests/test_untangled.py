@@ -306,6 +306,76 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
             self.assertTrue(any("urn%3Ali%3Aorganization%3A106355456" in p for p in called_paths))
             self.assertTrue(any("timeGranularityType:MONTH" in p for p in called_paths))
 
+    def test_growth_agent_uses_inkling_primary_and_falls_back_cleanly(self):
+        import json
+        import tempfile
+        import database
+        import llm_gateway
+        import growth_agent
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        # Verify thinkingmachines/inkling-2-small is registered in MODEL_CATALOG
+        ids = {m["id"] for m in llm_gateway.MODEL_CATALOG}
+        self.assertIn("thinkingmachines/inkling-2-small", ids)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "agent_test.db")
+            orig_e, orig_s = database.engine, database.SessionLocal
+            try:
+                database.engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+                database.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=database.engine)
+                database.Base.metadata.create_all(bind=database.engine)
+
+                class FakeGateway:
+                    nvidia_api_key = "nvapi-fake"
+                    text_model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+                    called_primary = False
+
+                    def call_nvidia_chat(self, model_id, messages, **kwargs):
+                        self.called_primary = (model_id == "thinkingmachines/inkling-2-small")
+                        return {"ok": False, "error": "timeout"}
+
+                    def generate_text(self, prompt, system_instruction="", **kwargs):
+                        assert "SKILL 1: CONHECIMENTO DA EMPRESA" in system_instruction
+                        assert "SKILL 2: ENGENHARIA" in system_instruction
+                        assert "SKILL 3: MARKETING ATIVO" in system_instruction
+                        return {
+                            "ok": True,
+                            "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                            "text": json.dumps({
+                                "health_score": 68,
+                                "summary": "Página VisionAI com 7 seguidores e 698 impressões.",
+                                "diagnosis": [{"area": "Funil", "severity": "alta", "finding": "Zero comentários."}],
+                                "actions": [{
+                                    "title": "Destravar comentários técnicos",
+                                    "category": "engenharia",
+                                    "priority": "alta",
+                                    "rationale": "Falta pergunta aberta.",
+                                    "suggested_topic": "Falsos alarmes em CFTV via RTSP",
+                                    "suggested_objective": "engenharia_campo",
+                                    "cta_label": "Gerar Post Corretivo",
+                                }],
+                            }),
+                        }
+
+                class FakeLI:
+                    def get_dashboard_summary(self):
+                        return {"org": {"name": "VisionAI"}, "kpis": {"followers": 7, "total_impressions_12m": 698, "total_likes_12m": 3, "total_comments_12m": 0, "avg_engagement_pct": 3.67}, "monthly_data": []}
+                    def get_org_posts(self, count=10):
+                        return {"ok": True, "posts": [{"lifecycle_state": "PUBLISHED", "created_at": 1767225600000, "text": "Post teste VisionAI"}]}
+
+                gw = FakeGateway()
+                agent = growth_agent.VisionAIGrowthAgent(gw, FakeLI())
+                rep = agent.run_audit(trigger="manual")
+                self.assertTrue(gw.called_primary)
+                self.assertTrue(rep["ok"])
+                self.assertTrue(rep["fallback_used"])
+                self.assertEqual(rep["health_score"], 68)
+                self.assertEqual(len(agent.list_audits()), 1)
+            finally:
+                database.engine, database.SessionLocal = orig_e, orig_s
+
 
 if __name__ == "__main__":
     unittest.main()

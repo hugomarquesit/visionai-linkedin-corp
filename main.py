@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 from linkedin_corp import LinkedInCorporate
 from gemini_studio import GeminiStudio
 from llm_gateway import MODEL_CATALOG
+from growth_agent import VisionAIGrowthAgent
 from database import init_db, db_session, get_brand_dna_dict, DATA_DIR, PostDraft, BrandDNA, ScheduledPost
 
 load_dotenv()
@@ -104,6 +105,7 @@ async def add_security_headers_and_rate_limit(request: Request, call_next):
 # ── Clients (instanciados uma vez) ──────────────────────────────────────────
 li = LinkedInCorporate()
 ai = GeminiStudio()
+growth_agent = VisionAIGrowthAgent(ai.gateway, li)
 
 # ── Auth helpers ────────────────────────────────────────────────────────────
 def require_auth(request: Request):
@@ -718,6 +720,85 @@ def scheduled_posts_worker():
         time.sleep(30)
 
 threading.Thread(target=scheduled_posts_worker, daemon=True).start()
+
+
+# ── Growth & Analytics Monitor Agent (inkling-2-small + fallback) ────────────
+class ExecuteAgentActionPayload(BaseModel):
+    topic: str
+    objective: Optional[str] = "engenharia_campo"
+    title: Optional[str] = ""
+
+
+def growth_agent_daily_worker():
+    import time
+    time.sleep(120)
+    while True:
+        try:
+            if (ai.gateway.nvidia_api_key or ai.gateway.gemini_api_key) and growth_agent.should_run_daily_audit():
+                growth_agent.run_audit(trigger="scheduled")
+        except Exception as e:
+            print(f"[GrowthAgent] Erro no worker diário: {e}")
+        time.sleep(1800)
+
+
+threading.Thread(target=growth_agent_daily_worker, daemon=True).start()
+
+
+@app.get("/api/agent/audits")
+def get_agent_audits(limit: int = 10, _: bool = Depends(require_auth)):
+    history = growth_agent.list_audits(limit=max(1, min(limit, 30)))
+    return {
+        "ok": True,
+        "agent": growth_agent.get_agent_info(),
+        "latest": history[0] if history else None,
+        "history": history,
+    }
+
+
+@app.post("/api/agent/run")
+def run_agent_audit(_: bool = Depends(require_auth)):
+    return growth_agent.run_audit(trigger="manual")
+
+
+@app.post("/api/agent/execute-action")
+def execute_agent_action(payload: ExecuteAgentActionPayload, _: bool = Depends(require_auth)):
+    """Gera um rascunho corretivo a partir de uma recomendação do Agente Monitor (sem publicar sem aprovação)."""
+    tone_map = {
+        "engenharia_campo": "desmistificacao",
+        "estudo_caso_factual": "estudo_de_caso",
+        "convite_diagnostico": "diagnostico_executivo",
+    }
+    obj = payload.objective or "engenharia_campo"
+    res = ai.generate_post(
+        topic=payload.topic,
+        format_type="insight",
+        tone=tone_map.get(obj, "desmistificacao"),
+        media_type="none",
+        voice_mode="corporate",
+        content_objective=obj,
+        web_research=False,
+        overlay_style="photo_pure",
+        art_style="photo",
+    )
+    draft_id = None
+    try:
+        with db_session() as db:
+            draft = PostDraft(
+                topic=f"[Agente Monitor] {(payload.title or payload.topic)[:90]}",
+                format_type="agent_action",
+                tone=obj,
+                post_text=res.get("content", ""),
+                image_prompt=res.get("image_prompt", ""),
+                image_base64="",
+                model=res.get("model", ai.model),
+            )
+            db.add(draft)
+            db.commit()
+            draft_id = draft.id
+    except Exception as e:
+        print(f"[GrowthAgent] Aviso ao salvar rascunho da ação: {e}")
+
+    return {"ok": True, "draft_id": draft_id, **res}
 
 @app.get("/api/ai/web-trends")
 @app.get("/api/gemini/web-trends")

@@ -159,6 +159,23 @@ class LinkedInConfig(Base):
     api_version = Column(String, default="202604")
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
+
+class AgentAuditReport(Base):
+    __tablename__ = "agent_audit_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    trigger = Column(String, default="manual")  # "manual" | "scheduled"
+    primary_model = Column(String, default="thinkingmachines/inkling-2-small")
+    model_used = Column(String, default="")
+    fallback_used = Column(Boolean, default=False)
+    health_score = Column(Integer, default=0)  # 0..100
+    summary = Column(Text, default="")
+    diagnosis_json = Column(Text, default="[]")
+    actions_json = Column(Text, default="[]")
+    metrics_snapshot_json = Column(Text, default="{}")
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
 def init_db():
     try:
         Base.metadata.create_all(bind=engine)
