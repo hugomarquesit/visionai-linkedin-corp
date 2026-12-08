@@ -161,6 +161,14 @@ class TestMediaRendererAndBrandDNA(unittest.TestCase):
         tspans = wrap_svg_tspans("one two three four five six", max_chars=10, x=50, dy=20, max_lines=2)
         self.assertEqual(tspans.count("<tspan"), 2)
 
+    def test_clean_post_content_preserves_hashtags_and_fixes_missing_first_hash(self):
+        from gemini_studio import _clean_post_content
+        raw = "## Título\n\nTexto **forte**.\n\nVisaoComputacional #EdgeAI #VisionAI"
+        cleaned = _clean_post_content(raw)
+        self.assertNotIn("##", cleaned)
+        self.assertNotIn("**", cleaned)
+        self.assertIn("#VisaoComputacional #EdgeAI #VisionAI", cleaned)
+
 
 class TestRootTrendEngine(unittest.TestCase):
     def test_empty_themes_returns_empty_list(self):

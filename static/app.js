@@ -1323,6 +1323,15 @@ async function generatePost() {
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || currentMediaMode, data.image_description);
 
       if ($('gen-chars')) $('gen-chars').textContent = `${data.char_count || data.content.length} caracteres`;
+      if ($('gen-model-tag')) $('gen-model-tag').textContent = data.model || 'modelo ativo';
+      if ($('gen-quality-badge')) {
+        if (data.quality_score) {
+          $('gen-quality-badge').textContent = `Nota Editorial: ${data.quality_score}/10`;
+          $('gen-quality-badge').classList.remove('hidden');
+        } else {
+          $('gen-quality-badge').classList.add('hidden');
+        }
+      }
       if ($('gen-meta')) $('gen-meta').classList.remove('hidden');
       if ($('gen-actions')) $('gen-actions').classList.remove('hidden');
       showToast('Criativo gerado com sucesso!', 'success');
@@ -2154,3 +2163,81 @@ window.loadLinkedInConfig = loadLinkedInConfig;
 window.saveLinkedInConfigAction = saveLinkedInConfigAction;
 window.testLinkedInAction = testLinkedInAction;
 window.refreshLinkedInTokenAction = refreshLinkedInTokenAction;
+
+// ═══════════════════════════════════════════════════════ MARKETING ATIVO (WEEKLY PACK)
+let cachedWeeklyPack = [];
+
+async function generateWeeklyPackAction() {
+  const btn = $('btn-generate-weekly-pack');
+  const container = $('weekly-pack-container');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando 3 posts + Quality Gate (~15s)...'; }
+  if (container) container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Montando semana editorial 70/20/10 com revisão automática de qualidade...</p></div>';
+
+  try {
+    const { ok, data } = await apiFetch('/api/ai/weekly-pack?posts_count=3', { method: 'POST' });
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar Semana Editorial (3 Posts)'; }
+    if (!ok || !data.items || !data.items.length) {
+      if (container) container.innerHTML = '<div class="empty-state"><p>Não foi possível gerar o pacote semanal. Verifique a chave de IA em Admin &amp; APIs.</p></div>';
+      return;
+    }
+    cachedWeeklyPack = data.items;
+    if (container) {
+      container.innerHTML = cachedWeeklyPack.map((item, idx) => `
+        <div class="card mb-3" style="background:rgba(15,23,42,0.85); border-left:4px solid #9EFF00;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div>
+              <span class="chip-badge" style="background:rgba(21,128,61,0.2); color:#9EFF00; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700;">${escapeHtml(item.day_label)} · ${escapeHtml(item.mix_label)}</span>
+              <span class="chip-badge" style="background:rgba(255,255,255,0.08); color:#e2e8f0; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700; margin-left:6px;">Nota: ${item.quality_score}/10</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-secondary btn-sm" onclick="editWeeklyPackItem(${idx})">✏️ Abrir no Estúdio</button>
+              <button class="btn-primary btn-sm" onclick="approveAndScheduleWeeklyItem(${idx})">📅 Aprovar e Agendar</button>
+            </div>
+          </div>
+          <div style="font-size:13px; white-space:pre-wrap; color:#e2e8f0; background:rgba(2,6,23,0.6); padding:12px; border-radius:8px; line-height:1.55;">${escapeHtml(item.content)}</div>
+        </div>
+      `).join('');
+    }
+    showToast(`Semana editorial gerada (${cachedWeeklyPack.length} posts revisados)!`, 'success');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar Semana Editorial (3 Posts)'; }
+    showToast('Erro de rede ao gerar semana editorial', 'error');
+  }
+}
+
+async function approveAndScheduleWeeklyItem(idx) {
+  const item = cachedWeeklyPack[idx];
+  if (!item) return;
+  const { ok } = await apiFetch('/api/posts/schedule', {
+    method: 'POST',
+    body: JSON.stringify({
+      topic: item.topic,
+      text: item.content,
+      scheduled_at: item.suggested_datetime,
+      media_type: 'image',
+    }),
+  });
+  if (ok) {
+    showToast(`Post de ${item.day_label} aprovado e agendado!`, 'success');
+    loadScheduledPosts();
+  } else {
+    showToast('Erro ao agendar post da semana', 'error');
+  }
+}
+
+function editWeeklyPackItem(idx) {
+  const item = cachedWeeklyPack[idx];
+  if (!item) return;
+  switchTab('studio');
+  switchStudio('generate');
+  if ($('gen-topic')) $('gen-topic').value = item.topic || '';
+  if ($('gen-editable-text')) $('gen-editable-text').value = item.content || '';
+  if ($('gen-text-content')) $('gen-text-content').textContent = item.content || '';
+  if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
+  if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
+  showToast('Post carregado no Estúdio IA — clique em Re-gerar Mídia para criar a foto FLUX!', 'info');
+}
+
+window.generateWeeklyPackAction = generateWeeklyPackAction;
+window.approveAndScheduleWeeklyItem = approveAndScheduleWeeklyItem;
+window.editWeeklyPackItem = editWeeklyPackItem;

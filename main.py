@@ -549,6 +549,10 @@ def gemini_content_strategy(payload: ContentStrategyPayload, _: bool = Depends(r
 def gemini_hashtags(payload: HashtagPayload, _: bool = Depends(require_auth)):
     return {"hashtags": ai.generate_hashtags(payload.topic, payload.count), "topic": payload.topic, "model": ai.model}
 
+@app.post("/api/ai/weekly-pack")
+def generate_weekly_pack(posts_count: int = 3, _: bool = Depends(require_auth)):
+    return ai.generate_weekly_editorial_pack(posts_count=posts_count)
+
 @app.post("/api/ai/analyze-analytics")
 @app.post("/api/gemini/analyze-analytics")
 def gemini_analyze_analytics(payload: AnalyticsAIPayload, _: bool = Depends(require_auth)):

@@ -385,7 +385,10 @@
           <div class="card">
             <div class="card-title-row" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
               <h3 class="card-title">Live Canvas &amp; Preview no Feed 📱</h3>
-              <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">VisionAI Feed Live</span>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span id="gen-quality-badge" class="chip-badge hidden" style="background:rgba(21,128,61,0.2); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">Nota Editorial: —</span>
+                <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">VisionAI Feed Live</span>
+              </div>
             </div>
 
             <!-- Paper PDF Extracted Preview Panel (revealed when paper is selected from trends) -->
@@ -813,6 +816,21 @@
         <button class="btn-primary" id="refresh-calendar-btn" onclick="loadScheduledPosts()">Actualizar</button>
       </div>
 
+      <div class="card mb-4" style="border-left:4px solid #15803D;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+          <div>
+            <h3 class="card-title" style="margin-bottom:4px;">⚡ Marketing Ativo — Gerar Semana Editorial (Mix 70/20/10)</h3>
+            <p style="font-size:13px; color:#94a3b8; margin:0;">Gera 3 posts técnicos prontos para revisão (Seg: Engenharia de Campo · Qua: Caso Factual · Sex: Diagnóstico 6 Semanas), já validados pelo Quality Gate editorial.</p>
+          </div>
+          <button class="btn-ai" id="btn-generate-weekly-pack" onclick="generateWeeklyPackAction()">
+            ⚡ Gerar Semana Editorial (3 Posts)
+          </button>
+        </div>
+        <div id="weekly-pack-container">
+          <div class="empty-state" style="padding:18px;"><p style="margin:0;">Clique em <b>"Gerar Semana Editorial"</b> para montar sua fila semanal com 1 clique (nada é publicado sem sua aprovação).</p></div>
+        </div>
+      </div>
+
       <div class="two-col-layout mb-4">
         <!-- Form de Agendamento -->
         <div class="card">
@@ -852,6 +870,21 @@
           <p class="page-sub">Troque entre modelos NVIDIA Build (NIM) e Google Gemini com adaptação automática de API e atualização de chaves em tempo real</p>
         </div>
         <button class="btn-primary" onclick="loadAIConfig()">Actualizar</button>
+      </div>
+
+      <div class="card mb-4" style="border-left:4px solid #15803D;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+          <div>
+            <h3 class="card-title" style="margin-bottom:4px;">⚡ Marketing Ativo — Gerar Semana Editorial (Mix 70/20/10)</h3>
+            <p style="font-size:13px; color:#94a3b8; margin:0;">Gera 3 posts técnicos prontos para revisão (Seg: Engenharia de Campo · Qua: Caso Factual · Sex: Diagnóstico 6 Semanas), já validados pelo Quality Gate editorial.</p>
+          </div>
+          <button class="btn-ai" id="btn-generate-weekly-pack" onclick="generateWeeklyPackAction()">
+            ⚡ Gerar Semana Editorial (3 Posts)
+          </button>
+        </div>
+        <div id="weekly-pack-container">
+          <div class="empty-state" style="padding:18px;"><p style="margin:0;">Clique em <b>"Gerar Semana Editorial"</b> para montar sua fila semanal com 1 clique (nada é publicado sem sua aprovação).</p></div>
+        </div>
       </div>
 
       <div class="two-col-layout mb-4">
@@ -1041,6 +1074,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=443"></script>
+<script src="/static/app.js?v=444"></script>
 </body>
 </html>

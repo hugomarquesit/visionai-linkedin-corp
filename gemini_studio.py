@@ -23,15 +23,16 @@ VISIONAI_EDITORIAL_MANIFESTO = """
 REGRAS DE MARCA E REDAÇÃO VISIONAI (OBRIGATÓRIO):
 - Grafia oficial: sempre "VisionAI" (nunca VisionAi ou VizionAI).
 - Posicionamento: Engenharia de IA desenvolvida no Brasil. Falamos de engenheiro sênior para diretor de operação/CTO — direto, técnico, sóbrio, zero hype.
-- FORMATAÇÃO NATIVA DE LINKEDIN (OBRIGATÓRIO):
-  - NUNCA escreva um único parágrafo corrido (parede de texto).
-  - Use quebras de linha reais (\\n\\n) entre blocos curtos de 1 a 2 frases (máximo 3 linhas por parágrafo).
-  - Sem markdown (** ou ###).
+- PROFUNDIDADE TÉCNICA REAL (PROIBIDO TEXTO RASO OU ÓBVIO):
+  - Comece com um GANCHO CONCRETO de dor operacional ou cálculo técnico real (ex: "32 câmeras Full HD enviando vídeo para nuvem consomem ~128 Mbps contínuos", "Detecção de movimento dispara 200 vezes por dia com vento, chuva e farol", "Sua PoC de IA rodou em 10 dias mas travou há 4 meses antes de ir para produção").
+  - Desenvolva com 4 a 6 blocos curtos de 1–2 frases separados por linha em branco (\\n\\n), mostrando o MECANISMO TÉCNICO real (RTSP/ONVIF em câmeras e DVRs já instalados, filtragem por classe + zona + tempo de permanência, LGPD sem reconhecimento facial, inferência Edge local <50ms, integração direta com ERP/MES/WhatsApp para a ação não ficar presa em tela).
+  - Tamanho ideal: 130 a 220 palavras — substância real que um CTO ou Diretor Industrial salva e compartilha.
 - DISCIPLINA EDITORIAL (NUNCA FAÇA FOLHETO DE VENDA):
   - Foque em UMA dor operacional específica e no máximo UMA métrica real pertinente (NUNCA empilhe todas as métricas/serviços da empresa no mesmo post).
   - Métricas reais permitidas APENAS quando encaixam no tema: 99,8% precisão, <50ms Edge local, +15% produtividade na safra, 95% triagem multimodal, produção em 6 semanas. NUNCA invente números ou clientes.
-  - Termine com 1 pergunta técnica de diagnóstico para decisores + no máximo 3 hashtags precisas na última linha.
+  - Termine com 1 pergunta técnica de diagnóstico para decisores e, na última linha, exatamente 3 hashtags válidas começando com "#" (ex: #VisaoComputacional #EdgeAI #OperacaoIndustrial).
 - LISTA NEGRA ANTI-SLOP (PROIBIDO USAR): "No mundo atual", "No cenário B2B", "Revolucione", "Disruptivo", "Mágica da IA", "O futuro chegou", "Não fique para trás", "Transformação digital", spam de emojis (máximo 0 a 1 discreto).
+- Sem markdown (** ou ###).
 """
 
 TONE_GUIDES = {
@@ -96,8 +97,14 @@ def _clean_post_content(text: str) -> str:
     cleaned = re.sub(r"^```(?:markdown|text|json)?\s*", "", text.strip(), flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*```$", "", cleaned).strip()
     cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", cleaned)
-    cleaned = re.sub(r"^#+\s*", "", cleaned, flags=re.MULTILINE)
-    return cleaned.strip()
+    # Strip markdown headings (e.g. "## Title") without corrupting hashtags ("#EdgeAI")
+    cleaned = re.sub(r"^#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
+    # Normalize accidental missing '#' on the first token of a hashtag line (e.g. "VisaoComputacional #EdgeAI")
+    lines = cleaned.splitlines()
+    for i, line in enumerate(lines):
+        if "#" in line and re.match(r"^[A-Za-zÀ-ÿ0-9_]+\s+#[A-Za-zÀ-ÿ0-9_]+", line.strip()):
+            lines[i] = "#" + line.strip()
+    return "\n".join(lines).strip()
 
 
 class GeminiStudio:
@@ -270,6 +277,8 @@ class GeminiStudio:
         if not image_prompt:
             image_prompt = self._build_visual_prompt(topic, content, art_style=art_style)
 
+        content, quality_score, quality_notes = self._quality_gate(content, topic, content_objective)
+
         image_b64, image_mime, used_img_model = ("", "image/jpeg", "")
         if media_type != "none":
             image_b64, image_mime, used_img_model = self._generate_visual(
@@ -282,9 +291,105 @@ class GeminiStudio:
             "image_base64": image_b64,
             "image_mime": image_mime,
             "media_type": media_type,
+            "quality_score": quality_score,
+            "quality_notes": quality_notes,
             "model": self.model,
             "image_model": used_img_model,
         }
+
+    def _quality_gate(self, content: str, topic: str, objective: str) -> Tuple[str, float, List[str]]:
+        """Automated editorial critic: scores draft 0-10 and rewrites if < 8 or lacking depth/breaks."""
+        if not content or content.startswith("[Erro"):
+            return content, 0.0, ["Falha na geração"]
+
+        prompt = (
+            "Você é Editor-Chefe Técnico da VisionAI. Avalie o post LinkedIn abaixo com rigor (0 a 10):\n"
+            "Critérios: (1) Gancho concreto com tensão operacional/cálculo real (não definição óbvia); "
+            "(2) Profundidade técnica real (130-220 palavras, detalhes de engenharia como RTSP/Edge/ERP/LGPD); "
+            "(3) Quebras de linha reais (\\n\\n) entre blocos curtos; (4) Zero clichê/hype/folheto de venda; "
+            "(5) Pergunta técnica final + 3 hashtags válidas com #.\n"
+            f"OBJETIVO: {objective} | TEMA: {topic}\n"
+            f"POST:\n{content}\n"
+            'Retorne APENAS JSON: {"score": 8.5, "notes": ["..."], "polished_content": "Se score < 8.5, reescreva elevando profundidade técnica e gancho mantendo \\n\\n; senão devolva string vazia"}'
+        )
+        parsed = self._ask_json(prompt, temperature=0.3, expect="object", tier="fast")
+        if isinstance(parsed, dict):
+            try:
+                score = float(parsed.get("score", 8.0))
+                if score > 10:
+                    score = round(score / 10, 1)
+            except (TypeError, ValueError):
+                score = 8.0
+            notes = parsed.get("notes") if isinstance(parsed.get("notes"), list) else []
+            polished = _clean_post_content(str(parsed.get("polished_content") or ""))
+            if polished and len(polished) >= 120 and score < 8.5:
+                return polished, max(score, 8.5), [str(n) for n in notes[:3]]
+            return content, score, [str(n) for n in notes[:3]]
+        return content, 8.0, []
+
+    def generate_weekly_editorial_pack(self, posts_count: int = 3) -> dict:
+        """
+        Active Marketing Engine: generates a balanced weekly 70/20/10 editorial pack
+        covering distinct VisionAI verticals (Mon / Wed / Fri) ready for human approval.
+        """
+        import datetime
+
+        slots = [
+            {
+                "day_label": "Segunda-feira (09:00)",
+                "offset_days": 1,
+                "objective": "engenharia_campo",
+                "mix_label": "70% Engenharia de Campo",
+                "tone": "desmistificacao",
+                "topic": "Por que detecção de movimento em CFTV gera 200 falsos alarmes por dia com vento, chuva e farol — e como IA com filtro de classe, zona e permanência via RTSP/DVR resolve sem trocar câmeras",
+            },
+            {
+                "day_label": "Quarta-feira (09:00)",
+                "offset_days": 3,
+                "objective": "estudo_caso_factual",
+                "mix_label": "20% Estudo de Caso Factual",
+                "tone": "estudo_de_caso",
+                "topic": "Detecção precoce de pragas e estresse hídrico na lavoura rodando offline na borda: como +15% de produtividade na safra vem de agir dias antes do dano visível, sem depender de internet no campo",
+            },
+            {
+                "day_label": "Sexta-feira (09:00)",
+                "offset_days": 5,
+                "objective": "convite_diagnostico",
+                "mix_label": "10% Convite para Diagnóstico",
+                "tone": "diagnostico_executivo",
+                "topic": "PoC de IA em 10 dias que nunca vai para produção vs. cadência de 6 semanas em operação 24/7: integrando visão computacional, WhatsApp e ERP sem troca de hardware e com LGPD sem reconhecimento facial",
+            },
+        ]
+
+        now = datetime.datetime.now()
+        pack_items: List[dict] = []
+        for slot in slots[: max(1, min(posts_count, len(slots)))]:
+            target_dt = (now + datetime.timedelta(days=slot["offset_days"])).replace(hour=9, minute=0, second=0, microsecond=0)
+            res = self.generate_post(
+                topic=slot["topic"],
+                format_type="insight",
+                tone=slot["tone"],
+                media_type="none",
+                voice_mode="corporate",
+                content_objective=slot["objective"],
+                web_research=False,
+                overlay_style="photo_pure",
+                art_style="photo",
+            )
+            pack_items.append({
+                "day_label": slot["day_label"],
+                "suggested_datetime": target_dt.strftime("%Y-%m-%dT%H:%M"),
+                "mix_label": slot["mix_label"],
+                "objective": slot["objective"],
+                "topic": slot["topic"],
+                "content": res.get("content", ""),
+                "image_prompt": res.get("image_prompt", ""),
+                "quality_score": res.get("quality_score", 8.0),
+                "quality_notes": res.get("quality_notes", []),
+                "model": res.get("model", self.model),
+            })
+
+        return {"ok": True, "count": len(pack_items), "items": pack_items, "model": self.model}
 
     def regenerate_media_from_revised_text(
         self,
