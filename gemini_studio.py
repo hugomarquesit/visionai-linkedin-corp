@@ -179,25 +179,53 @@ class GeminiStudio:
 
     def _build_visual_prompt(self, topic: str, post_text: str, art_style: str = "auto") -> str:
         style_map = {
-            "auto": "Authentic documentary editorial photography of real Brazilian industrial, agricultural, logistics, or engineering operations, natural daylight or real factory lighting, 35mm lens.",
-            "photo": "High-contrast documentary editorial photography (real workers, real factory floor, real crop fields, or real engineers at work), natural lighting, crisp 35mm lens.",
-            "cctv": "Realistic high-angle industrial CCTV camera perspective of a clean modern warehouse or factory floor with workers wearing yellow hard hats and safety vests near pallets and equipment.",
-            "editorial_minimal": "Clean architectural Swiss-minimal photography of modern engineering workspaces or industrial hardware on clean light surfaces.",
-            "cinematic": "Grounded documentary film still (16:9), realistic corporate or field operation, natural color grading, shallow depth of field.",
+            "auto": (
+                "Bloomberg Businessweek / Monocle magazine editorial photography. Match the exact subject of the topic "
+                "(enterprise software/SAP/ERP -> modern glass-and-wood executive boardroom or solution architect with clean laptop; "
+                "factory/CFTV -> authentic industrial floor with operators; agro -> real daylight agricultural field; "
+                "founder leadership -> candid minimalist workspace). Natural directional daylight, 50mm f/2.0 lens, refined neutral palette."
+            ),
+            "editorial_executive": (
+                "High-end editorial photography in the style of Bloomberg Businessweek and Financial Times Weekend: "
+                "modern architectural glass, warm wood, concrete office or executive briefing room, natural side window light, "
+                "candid authentic professionals discussing strategy/ERP/AI architecture, 50mm lens, shallow depth of field, muted refined colors."
+            ),
+            "photo": (
+                "Authentic documentary field photography (real Brazilian factory floor, modern logistics center, "
+                "agricultural crop fields, or engineers on-site), natural daylight, crisp 35mm lens, honest industrial texture."
+            ),
+            "swiss_architecture": (
+                "Minimalist Swiss industrial product photography on clean light matte stone/concrete surface (#F4F6F9), "
+                "real hardware (edge server, industrial camera, or sleek aluminum laptop), soft diffused studio lighting, Dieter Rams aesthetic."
+            ),
+            "editorial_minimal": (
+                "Minimalist Swiss industrial product photography on clean light matte stone/concrete surface (#F4F6F9), "
+                "modern engineering workspace or industrial hardware, soft diffused studio lighting, Dieter Rams aesthetic."
+            ),
+            "cctv": (
+                "Realistic elevated wide-angle industrial CCTV camera view of a clean modern warehouse or factory floor "
+                "with workers wearing yellow hard hats and high-visibility vests near equipment, sharp realistic lighting."
+            ),
+            "cinematic": (
+                "Grounded documentary film still (16:9), realistic enterprise or field operation, natural Kodak-like color grading, "
+                "authentic human presence, soft natural depth of field."
+            ),
         }
         style_hint = style_map.get(art_style, style_map["auto"])
         prompt = (
-            "Write ONE concrete English photography prompt (max 55 words) for a B2B engineering LinkedIn post by VisionAI.\n"
+            "Write ONE concrete, magazine-grade English photography prompt (max 60 words) for a B2B LinkedIn post.\n"
             f"Topic: {topic}\n"
             f"Post excerpt: {post_text[:450]}\n"
             f"Art direction: {style_hint}\n"
-            "STRICT RULES: Real-world operational photography only (real factory floor, aerial drone over green crops, Brazilian manager with laptop/ERP, engineer wearing Meta Quest 3, or workshop room). "
-            "FORBIDDEN: cyberpunk, neon glow, glowing brains, futuristic robots, floating holograms, blue digital circuits, text, words, letters, logos.\n"
-            "Return ONLY the English prompt."
+            "STRICT RULES:\n"
+            "- Visually match the ACTUAL topic (do NOT force a factory or VR headset if the topic is SAP, ERP, software, or executive leadership).\n"
+            "- Grounded real-world photography with natural lighting, realistic human posture, clean composition, generous breathing room.\n"
+            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, stock-photo fake smiles, ANY text, words, letters, UI charts, or logos.\n"
+            "Return ONLY the English photography prompt."
         )
-        raw = self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=180).strip()
+        raw = self._ask_text(prompt, temperature=0.45, tier="fast", max_tokens=180).strip()
         if not raw or raw.startswith("[Erro"):
-            return f"Documentary editorial photograph of real industrial operations related to {topic[:80]}, natural lighting, 35mm lens, NO cyberpunk, NO neon, NO text"
+            return f"Editorial documentary photograph in Bloomberg Businessweek style illustrating {topic[:80]}, natural window daylight, 50mm lens, clean architectural composition, NO cyberpunk, NO neon, NO text"
         return raw
 
     # ── Auto Topics ──────────────────────────────────────────────────────────
@@ -530,12 +558,15 @@ class GeminiStudio:
             summary = str(item.get("summary") or "").strip()
             return len(title) >= 8 and title not in {"...", "Título"} and summary != "..."
 
+        clean_query = (query or "").strip()
+        # Sempre faz busca ao vivo quando o usuário digita um tema específico (ex: "SAP Joule")
+        must_fetch_live = bool(force_refresh or clean_query)
+
         with db_session() as db:
-            # Purge any placeholder rows previously persisted
             db.query(WebTrendItem).filter(WebTrendItem.title.in_(["...", ""])).delete(synchronize_session=False)
             db.commit()
 
-            if not force_refresh:
+            if not must_fetch_live:
                 existing = (
                     db.query(WebTrendItem)
                     .filter(WebTrendItem.used == False)
@@ -546,51 +577,86 @@ class GeminiStudio:
                 if existing:
                     return {"trends": [_serialize_trend(t) for t in existing], "source": "cache"}
 
-            focus = f" sobre '{query}'" if query else " sobre IA Corporativa, Edge AI, Visão Computacional e EdTech"
-            prompt = (
-                f"Com base nas notícias reais coletadas acima, sintetize 6 tendências B2B concretas em Português do Brasil{focus} para o público abaixo.\n"
-                f"{self._brand_context()}\n"
-                "REGRAS: NUNCA retorne '...' ou placeholders. Use títulos, resumos e URLs reais das notícias.\n"
-                'Responda APENAS um array JSON com objetos contendo as chaves: "title", "category", "summary", "impact_b2b", "suggested_topic", "source_url".'
-            )
-            raw = self._ask_search(prompt, temperature=0.5, search_query=query or "Inteligencia Artificial B2B Edge AI")
-            parsed = parse_llm_json(raw, expect="array") or []
+            search_term = clean_query or "Inteligencia Artificial B2B Edge AI ERP"
+            live_articles = search_live_web_news(search_term, limit=8)
 
-            saved_items: List[dict] = []
+            if not live_articles:
+                return {"trends": [], "source": "live_web_empty", "query": search_term}
+
+            articles_block = "\n".join(
+                f"[{i}] {a['title']} | Fonte: {a.get('source_name', a.get('source', 'Web'))} | Data: {a.get('published_at', '')} | URL: {a['url']}"
+                for i, a in enumerate(live_articles)
+            )
+            focus = f" sobre '{clean_query}'" if clean_query else " sobre IA Corporativa, ERP, Edge AI e Visão Computacional"
+            prompt = (
+                f"NOTÍCIAS REAIS COLETADAS DA INTERNET AGORA:\n{articles_block}\n\n"
+                f"Sintetize até 6 insights B2B concretos em Português do Brasil{focus} a partir das notícias numeradas acima.\n"
+                f"{self._brand_context()}\n"
+                "REGRAS: Cite o índice `article_idx` correspondente (0 a N-1) de cada notícia real. Nunca invente URLs ou placeholders.\n"
+                'Responda APENAS um array JSON: [{"article_idx": 0, "title": "Título em PT-BR", "category": "ERP / SAP | IA Corporativa | Edge AI | Mercado", "summary": "Resumo objetivo em 2 frases", "impact_b2b": "Impacto prático para CTOs e negócios", "suggested_topic": "Tema pronto para post no LinkedIn"}]'
+            )
+            parsed = self._ask_json(prompt, temperature=0.45, expect="array", tier="fast") or []
+
+            result_items: List[dict] = []
+            used_indices = set()
             for item in parsed[:8]:
                 if not isinstance(item, dict) or not _is_valid_trend(item):
                     continue
-                exists = db.query(WebTrendItem).filter(WebTrendItem.title == item["title"]).first()
-                if exists:
-                    continue
-                src_url = str(item.get("source_url") or "").strip()
-                if src_url == "https://...":
-                    src_url = ""
-                row = WebTrendItem(
-                    title=str(item.get("title", ""))[:250],
-                    category=str(item.get("category", "Mercado IA"))[:80],
-                    summary=str(item.get("summary", "")),
-                    impact_b2b=str(item.get("impact_b2b", "")),
-                    suggested_topic=str(item.get("suggested_topic") or item.get("title", "")),
-                    source_url=src_url,
-                    used=False,
-                )
-                db.add(row)
-                db.flush()
-                saved_items.append(_serialize_trend(row))
+                idx = item.get("article_idx")
+                art = live_articles[idx] if isinstance(idx, int) and 0 <= idx < len(live_articles) else None
+                if art is None:
+                    for i, candidate in enumerate(live_articles):
+                        if i not in used_indices:
+                            art = candidate
+                            idx = i
+                            break
+                if idx is not None:
+                    used_indices.add(idx)
+
+                src_url = (art or {}).get("url") or str(item.get("source_url") or "").strip()
+                src_name = (art or {}).get("source_name") or (art or {}).get("source") or "Web News"
+                pub_at = (art or {}).get("published_at") or ""
+
+                if not clean_query:
+                    exists = db.query(WebTrendItem).filter(WebTrendItem.title == item["title"]).first()
+                    if not exists:
+                        row = WebTrendItem(
+                            title=str(item.get("title", ""))[:250],
+                            category=str(item.get("category", "Mercado IA"))[:80],
+                            summary=str(item.get("summary", "")),
+                            impact_b2b=str(item.get("impact_b2b", "")),
+                            suggested_topic=str(item.get("suggested_topic") or item.get("title", "")),
+                            source_url=src_url,
+                            used=False,
+                        )
+                        db.add(row)
+                result_items.append({
+                    "title": str(item.get("title", ""))[:250],
+                    "category": str(item.get("category", clean_query or "Mercado B2B"))[:80],
+                    "summary": str(item.get("summary", "")),
+                    "impact_b2b": str(item.get("impact_b2b", "")),
+                    "suggested_topic": str(item.get("suggested_topic") or item.get("title", "")),
+                    "source_url": src_url,
+                    "source_name": src_name,
+                    "published_at": pub_at,
+                })
+
+            # Fallback determinístico: sempre devolve as notícias reais com fontes/URLs se o LLM falhar no JSON
+            if not result_items:
+                for art in live_articles[:6]:
+                    result_items.append({
+                        "title": art["title"],
+                        "category": clean_query or "Notícias Web",
+                        "summary": f"Notícia publicada por {art.get('source_name', 'Web')} ({art.get('published_at', 'recente')}).",
+                        "impact_b2b": f"Tendência relevante de mercado sobre {search_term} para debate executivo no LinkedIn.",
+                        "suggested_topic": f"Análise executiva: {art['title']}",
+                        "source_url": art["url"],
+                        "source_name": art.get("source_name", "Web News"),
+                        "published_at": art.get("published_at", ""),
+                    })
+
             db.commit()
-
-            if saved_items:
-                return {"trends": saved_items, "source": "live"}
-
-            fallback = (
-                db.query(WebTrendItem)
-                .filter(WebTrendItem.used == False)
-                .order_by(WebTrendItem.created_at.desc())
-                .limit(12)
-                .all()
-            )
-            return {"trends": [_serialize_trend(t) for t in fallback], "source": "cache"}
+            return {"trends": result_items, "source": "live_web", "query": search_term, "raw_sources_count": len(live_articles)}
 
     def mark_trend_used(self, trend_id: Optional[int] = None, topic: Optional[str] = None) -> bool:
         with db_session() as db:

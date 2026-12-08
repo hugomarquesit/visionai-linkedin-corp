@@ -117,21 +117,40 @@ async function loadWebTrends(query = '', forceRefresh = false) {
   }
 }
 
+function searchWebTrendsAction() {
+  const input = $('trend-search-input');
+  const query = input ? input.value.trim() : '';
+  if (!query) {
+    loadWebTrends('', true);
+    return;
+  }
+  showToast(`Varrendo notícias e fontes na internet para: "${query}"...`, 'info');
+  loadWebTrends(query, true);
+}
+window.searchWebTrendsAction = searchWebTrendsAction;
+
 function renderTrendsList(trends) {
   const container = $('web-trends-panel-container') || $('web-trends-container');
   if (!container) return;
 
   if (!trends || trends.length === 0) {
-    container.innerHTML = '<div class="empty-state"><p>Nenhuma tendência ou paper encontrado para este filtro. Digite um tema e clique em "Buscar Papers &amp; Match".</p></div>';
+    container.innerHTML = '<div class="empty-state"><p>Nenhuma notícia ou paper encontrado para este tema. Tente termos mais amplos e clique em "🌐 Buscar na Web".</p></div>';
     return;
   }
 
-  container.innerHTML = trends.map((t, idx) => `
+  container.innerHTML = trends.map((t, idx) => {
+    const isPaper = (t.category || '').toUpperCase().includes('PAPER') || (t.source_url || '').includes('arxiv.org') || (t.source_url || '').includes('huggingface.co');
+    const sourceBadge = t.source_name || (isPaper ? 'HuggingFace / ArXiv' : 'Fonte Web');
+    const pubDate = t.published_at ? ` · ${escapeHtml(t.published_at)}` : '';
+    return `
     <div class="card" id="trend-card-${idx}" style="border-left:4px solid #9EFF00; background: rgba(15, 23, 42, 0.85); display:flex; flex-direction:column; justify-content:space-between;">
       <div>
-        <div class="draft-header mb-2" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:11px;">📡 ${escapeHtml(t.category || 'TENDÊNCIA / PAPER')}</span>
-          <button class="btn btn-primary btn-sm" onclick="generatePostFromTrend(${idx})" style="padding:6px 12px; font-size:12px; font-weight:700;">⚡ Gerar Post</button>
+        <div class="draft-header mb-2" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:11px;">📡 ${escapeHtml(t.category || 'MERCADO B2B')}</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-primary btn-sm" onclick="generatePostFromTrend(${idx}, 'organization')" style="padding:5px 10px; font-size:11.5px; font-weight:700;">🏢 Post VisionAI</button>
+            <button class="btn btn-secondary btn-sm" onclick="generatePostFromTrend(${idx}, 'member')" style="padding:5px 10px; font-size:11.5px; font-weight:700; border-color:#a78bfa; color:#c4b5fd;">👤 Post Hugo</button>
+          </div>
         </div>
         <h4 style="color:#ffffff; font-size:15px; margin-bottom:8px; line-height:1.4;">${escapeHtml(t.title)}</h4>
         <p style="font-size:13px; color:#94a3b8; margin-bottom:10px; line-height:1.5;">${escapeHtml(t.summary)}</p>
@@ -143,11 +162,11 @@ function renderTrendsList(trends) {
           </details>
         ` : ''}
 
-        ${t.source_url ? `<div style="margin-bottom:8px;"><a href="${escapeHtml(t.source_url)}" target="_blank" style="color:#00E5FF; text-decoration:underline; font-size:12px; font-weight:600;">🔗 Ver Paper / Fonte Original no HuggingFace / ArXiv ↗</a></div>` : ''}
+        ${t.source_url ? `<div style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span style="font-size:11px; background:rgba(56,189,248,0.14); color:#38bdf8; padding:2px 8px; border-radius:8px; font-weight:700;">📰 ${escapeHtml(sourceBadge)}${pubDate}</span><a href="${escapeHtml(t.source_url)}" target="_blank" rel="noopener" style="color:#00E5FF; text-decoration:underline; font-size:12px; font-weight:600;">🔗 Abrir fonte original ↗</a></div>` : ''}
       </div>
       <div style="font-size:12px; color:#9EFF00; font-weight:600; background:rgba(2,6,23,0.6); padding:8px; border-radius:6px; border:1px solid rgba(158,255,0,0.2);">💡 Impacto B2B: ${escapeHtml(t.impact_b2b || '')}</div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
 }
 
 async function searchPapersMatchAction() {
@@ -219,11 +238,14 @@ window.filterWebTrendsCategory = filterWebTrendsCategory;
 window.loadHuggingFacePapersAction = loadHuggingFacePapersAction;
 window.searchPapersMatchAction = searchPapersMatchAction;
 
-async function generatePostFromTrend(idx) {
+async function generatePostFromTrend(idx, target = 'organization') {
   const item = cachedWebTrends[idx];
   if (!item) return;
 
   currentSourceUrl = item.source_url || "";
+  if ($('gen-publish-target')) $('gen-publish-target').value = target;
+  if ($('gen-voice-mode')) $('gen-voice-mode').value = (target === 'member') ? 'founder' : 'corporate';
+  if ($('gen-art-style') && target === 'member') $('gen-art-style').value = 'editorial_executive';
 
   if (item.source_url) {
     if ($('gen-content-objective')) $('gen-content-objective').value = 'educativo_academic';

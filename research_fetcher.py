@@ -65,31 +65,57 @@ def search_arxiv_papers(query: str, limit: int = 5) -> List[dict]:
 
 
 def parse_rss_news(xml_content: bytes, limit: int = 8) -> List[dict]:
-    """Parses standard RSS 2.0 XML (e.g. Google News) into title/url/published dicts."""
+    """Parses standard RSS 2.0 XML (e.g. Google News) into title/url/source/published dicts."""
     root = ET.fromstring(xml_content)
     items: List[dict] = []
     for item in root.findall(".//item")[:limit]:
-        title = (item.findtext("title") or "").strip()
+        raw_title = (item.findtext("title") or "").strip()
         link = (item.findtext("link") or "").strip()
         pub_date = (item.findtext("pubDate") or "").strip()
         source_el = item.find("source")
-        source_name = (source_el.text or "").strip() if source_el is not None else "Web News"
-        if title and link:
-            items.append({"title": title, "url": link, "published": pub_date, "source": source_name})
+        source_name = (source_el.text or "").strip() if source_el is not None and source_el.text else ""
+        if not source_name and " - " in raw_title:
+            raw_title, source_name = [p.strip() for p in raw_title.rsplit(" - ", 1)]
+        source_name = source_name or "Web News"
+        if raw_title and link:
+            items.append({
+                "title": raw_title,
+                "url": link,
+                "published": pub_date,
+                "published_at": pub_date[:16] if pub_date else "",
+                "source": source_name,
+                "source_name": source_name,
+            })
     return items
 
 
-def search_live_web_news(query: str = "Inteligencia Artificial B2B Edge AI", limit: int = 8) -> List[dict]:
-    """Fetches real-time news headlines & URLs via Google News RSS (PT-BR) without Gemini."""
+def search_live_web_news(query: str = "Inteligencia Artificial B2B Edge AI", limit: int = 10) -> List[dict]:
+    """
+    Fetches real-time news headlines, sources & URLs across PT-BR and EN-US
+    Google News RSS feeds (deduplicated) so global enterprise tech terms like
+    'SAP Joule' always return fresh real-world articles & sources.
+    """
     q = urllib.parse.quote((query or "Inteligencia Artificial B2B").strip())
-    rss_url = f"https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
-    try:
-        resp = requests.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=10)
-        if resp.status_code == 200:
-            return parse_rss_news(resp.content, limit=limit)
-    except Exception as e:
-        print(f"Aviso na busca Google News RSS para '{query}': {e}")
-    return []
+    feeds = [
+        f"https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en",
+    ]
+    results: List[dict] = []
+    seen = set()
+    for rss_url in feeds:
+        try:
+            resp = requests.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=10)
+            if resp.status_code == 200:
+                for it in parse_rss_news(resp.content, limit=limit):
+                    key = it["title"].lower()[:70]
+                    if key not in seen:
+                        seen.add(key)
+                        results.append(it)
+            if len(results) >= limit:
+                break
+        except Exception as e:
+            print(f"Aviso na busca Google News RSS para '{query}': {e}")
+    return results[:limit]
 
 
 def extract_pdf_text(pdf_bytes: bytes, max_pages: int = 5, max_chars: int = 15000) -> str:

@@ -409,11 +409,12 @@
             <div class="field-group mt-3">
               <label>Direção de Arte da Fotografia</label>
               <select id="gen-art-style" class="select-field" style="border-color:#0055FF; font-weight:700; background:rgba(15,23,42,0.9);">
-                <option value="photo" selected>📸 Fotografia Documental Real (Fábrica / Agro / Escritório Brasil)</option>
+                <option value="auto" selected>🌟 Editorial Inteligente (Adapta ao Tema — Estilo Bloomberg/Monocle)</option>
+                <option value="editorial_executive">💼 Editorial Executivo &amp; Founder (SAP / ERP / Liderança — Luz Natural 50mm)</option>
+                <option value="photo">📸 Documentário de Campo Real (Fábrica / Agro / Logística Brasil)</option>
+                <option value="swiss_architecture">🏛️ Produto &amp; Arquitetura Suíça (Fundo Claro / Dieter Rams)</option>
                 <option value="cctv">📹 Perspectiva CCTV Industrial (Chão de Fábrica / Armazém)</option>
-                <option value="editorial_minimal">🏛️ Editorial Arquitetônico Limpo (Swiss Minimal)</option>
                 <option value="cinematic">🎬 Frame Documental Widescreen (Luz Natural 35mm)</option>
-                <option value="auto">🌟 Adaptativo ao Tema (Sempre Sem Cyberpunk/Neon)</option>
               </select>
             </div>
 
@@ -558,10 +559,13 @@
 
           <!-- Quick Search & Category Filters -->
           <div class="mt-3" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding-top:12px; border-top:1px solid #1e293b;">
-            <div style="display:flex; gap:8px; flex:1; min-width:300px;">
-              <input type="text" id="trend-search-input" class="input-field" style="flex:1; background:#020617; color:#fff; border:1px solid #334155; border-radius:8px; padding:10px 14px; font-size:14px;" placeholder="🔍 Digite qualquer tema (ex: Visão Computacional, Agro, SAC, Drones...)" onkeyup="if(event.key==='Enter') searchPapersMatchAction()" />
-              <button class="btn btn-primary" id="btn-search-papers-match" onclick="searchPapersMatchAction()" style="padding:10px 16px; font-weight:700; font-size:13px; background:linear-gradient(135deg, #9EFF00, #00E5FF); color:#000; border:none; border-radius:8px; cursor:pointer; white-space:nowrap;">
-                🔍 Buscar Papers &amp; Match
+            <div style="display:flex; gap:8px; flex:1; min-width:300px; flex-wrap:wrap;">
+              <input type="text" id="trend-search-input" class="input-field" style="flex:1; min-width:220px; background:#020617; color:#fff; border:1px solid #334155; border-radius:8px; padding:10px 14px; font-size:14px;" placeholder="🔍 Buscar na internet (ex: SAP Joule, Edge AI, Visão Computacional, Agro...)" onkeyup="if(event.key==='Enter') searchWebTrendsAction()" />
+              <button class="btn btn-primary" id="btn-search-web-news" onclick="searchWebTrendsAction()" style="padding:10px 16px; font-weight:700; font-size:13px; background:linear-gradient(135deg, #9EFF00, #00E5FF); color:#000; border:none; border-radius:8px; cursor:pointer; white-space:nowrap;">
+                🌐 Buscar na Web (Notícias &amp; Fontes)
+              </button>
+              <button class="btn btn-outline" id="btn-search-papers-match" onclick="searchPapersMatchAction()" style="padding:10px 14px; font-weight:700; font-size:12.5px; border:1px solid rgba(245,158,11,0.5); color:#F59E0B; background:transparent; border-radius:8px; cursor:pointer; white-space:nowrap;">
+                📚 Papers (ArXiv)
               </button>
             </div>
 
@@ -1213,6 +1217,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=454"></script>
+<script src="/static/app.js?v=455"></script>
 </body>
 </html>
