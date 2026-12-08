@@ -33,6 +33,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SECRET_KEY = os.getenv("SESSION_SECRET", "corp-visionai-2026-ultra")
 ADMIN_USER = os.getenv("ADMIN_USER", "hugo")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "VisionAI2026!")
+REVIEWER_USER = os.getenv("REVIEWER_USER", "linkedin_reviewer")
+REVIEWER_PASS = os.getenv("REVIEWER_PASS", "")
 API_KEY    = os.getenv("CORP_API_KEY", "corp_visionai_2026")
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -218,7 +220,12 @@ class LinkedInConfigPayload(BaseModel):
 async def login(payload: LoginPayload, request: Request):
     if payload.username == ADMIN_USER and payload.password == ADMIN_PASS:
         request.session["authenticated"] = True
+        request.session["role"] = "admin"
         return {"ok": True, "message": "Login efectuado com sucesso"}
+    if REVIEWER_PASS and payload.username == REVIEWER_USER and payload.password == REVIEWER_PASS:
+        request.session["authenticated"] = True
+        request.session["role"] = "reviewer"
+        return {"ok": True, "message": "Login de revisão efectuado com sucesso"}
     raise HTTPException(status_code=401, detail="Credenciais inválidas")
 
 @app.post("/api/auth/logout")
