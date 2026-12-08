@@ -153,13 +153,15 @@ function renderTrendsList(trends) {
       <div>
         <div class="draft-header mb-2" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
           <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:11px;">📡 ${escapeHtml(t.category || 'MERCADO B2B')}</span>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" id="btn-brief-trend-${idx}" onclick="summarizeTrendAction(${idx})" style="padding:5px 10px; font-size:11.5px; font-weight:700; border-color:#38bdf8; color:#38bdf8; background:transparent;">🧠 Ler &amp; Resumir</button>
             <button class="btn btn-primary btn-sm" onclick="generatePostFromTrend(${idx}, 'organization')" style="padding:5px 10px; font-size:11.5px; font-weight:700;">🏢 Post VisionAI</button>
             <button class="btn btn-secondary btn-sm" onclick="generatePostFromTrend(${idx}, 'member')" style="padding:5px 10px; font-size:11.5px; font-weight:700; border-color:#a78bfa; color:#c4b5fd;">👤 Post Hugo</button>
           </div>
         </div>
         <h4 style="color:#ffffff; font-size:15px; margin-bottom:8px; line-height:1.4;">${escapeHtml(t.title)}</h4>
         <p style="font-size:13px; color:#94a3b8; margin-bottom:10px; line-height:1.5;">${escapeHtml(t.summary)}</p>
+        <div id="trend-briefing-${idx}" class="hidden" style="background:rgba(2,6,23,0.75); border:1px solid rgba(56,189,248,0.35); border-radius:8px; padding:12px; margin-bottom:10px; font-size:12.5px; color:#e2e8f0; line-height:1.5;"></div>
         
         ${t.pdf_preview_ptbr ? `
           <details style="background:#020617; border:1px solid #334155; border-radius:8px; padding:10px 14px; margin-bottom:10px; font-size:13px; color:#cbd5e1;">
@@ -249,6 +251,55 @@ window.filterWebTrendsCategory = filterWebTrendsCategory;
 window.loadHuggingFacePapersAction = loadHuggingFacePapersAction;
 window.searchPapersMatchAction = searchPapersMatchAction;
 
+async function summarizeTrendAction(idx) {
+  const item = cachedWebTrends[idx];
+  const box = $(`trend-briefing-${idx}`);
+  const btn = $(`btn-brief-trend-${idx}`);
+  if (!item || !box) return;
+
+  box.classList.remove('hidden');
+  box.innerHTML = '<span class="chip-loading">🧠 Agente lendo o conteúdo da matéria e montando briefing executivo...</span>';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Lendo...'; }
+
+  try {
+    const { ok, data } = await apiFetch('/api/ai/trends/summarize', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: item.title || '',
+        source_url: item.source_url || '',
+        source_name: item.source_name || '',
+        snippet: item.summary || '',
+      }),
+    });
+    if (btn) { btn.disabled = false; btn.textContent = '🧠 Ler & Resumir'; }
+    if (!ok || !data?.ok) {
+      box.innerHTML = '<span style="color:#f87171;">Não foi possível ler a matéria agora.</span>';
+      return;
+    }
+    item._briefing = data;
+    const facts = (data.key_facts || []).map(f => `<li style="margin-bottom:3px;">${escapeHtml(f)}</li>`).join('');
+    const readBadge = data.read_full_article
+      ? '<span style="color:#9EFF00; font-size:11px; font-weight:700;">✅ Artigo completo lido</span>'
+      : '<span style="color:#fbbf24; font-size:11px; font-weight:700;">ℹ️ Síntese da manchete/resumo (site com restrição de leitura)</span>';
+    box.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="color:#38bdf8;">🧠 Briefing Executivo do Agente</strong>
+        ${readBadge}
+      </div>
+      <div style="margin-bottom:8px;">${escapeHtml(data.executive_summary || '')}</div>
+      ${facts ? `<ul style="margin:0 0 8px 16px; padding:0; color:#cbd5e1;">${facts}</ul>` : ''}
+      <div style="font-size:12px; color:#9EFF00; margin-bottom:4px;"><strong>🏢 Ângulo VisionAI:</strong> ${escapeHtml(data.angle_visionai || '')}</div>
+      <div style="font-size:12px; color:#c4b5fd; margin-bottom:4px;"><strong>👤 Ângulo Hugo Marques:</strong> ${escapeHtml(data.angle_hugo || '')}</div>
+      ${data.editorial_caution ? `<div style="font-size:11.5px; color:#fbbf24;"><strong>⚠️ Cuidado Editorial:</strong> ${escapeHtml(data.editorial_caution)}</div>` : ''}
+    `;
+    showToast('Briefing pronto! Agora escolha 🏢 Post VisionAI ou 👤 Post Hugo.', 'success');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '🧠 Ler & Resumir'; }
+    box.innerHTML = '<span style="color:#f87171;">Erro de rede ao ler matéria.</span>';
+  }
+}
+window.summarizeTrendAction = summarizeTrendAction;
+
 async function generatePostFromTrend(idx, target = 'organization') {
   const item = cachedWebTrends[idx];
   if (!item) return;
@@ -257,6 +308,12 @@ async function generatePostFromTrend(idx, target = 'organization') {
   if ($('gen-publish-target')) $('gen-publish-target').value = target;
   if ($('gen-voice-mode')) $('gen-voice-mode').value = (target === 'member') ? 'founder' : 'corporate';
   if ($('gen-art-style') && target === 'member') $('gen-art-style').value = 'editorial_executive';
+
+  // Se o usuário já rodou "Ler & Resumir", injeta o briefing real + ângulo escolhido no tema
+  if (item._briefing) {
+    const angle = target === 'member' ? item._briefing.angle_hugo : item._briefing.angle_visionai;
+    item.suggested_topic = `${item.title} — ${angle || ''} | ${item._briefing.briefing_context || ''}`.substring(0, 420);
+  }
 
   if (item.source_url) {
     if ($('gen-content-objective')) $('gen-content-objective').value = 'educativo_academic';

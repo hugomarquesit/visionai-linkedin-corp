@@ -430,6 +430,23 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
             finally:
                 database.engine, database.SessionLocal = orig_e, orig_s
 
+    def test_growth_agent_anti_duplication_discards_org_and_personal_overlaps(self):
+        import growth_agent
+
+        existing = [
+            "Como transformar câmeras de segurança CFTV em visão computacional industrial via RTSP sem troca de hardware",
+            "SAP Joule agentes autônomos integrados ao ERP corporativo com governança humana",
+        ]
+        candidates = [
+            {"title": "Câmeras CFTV com visão computacional industrial via RTSP", "snippet": "Sem troca de hardware"},
+            {"title": "SAP Joule e agentes autônomos no ERP corporativo", "snippet": "Governança"},
+            {"title": "Novos sensores térmicos offline para detecção de estresse hídrico em soja", "snippet": "Produtividade no campo"},
+        ]
+        fresh, discarded = growth_agent.filter_duplicate_candidates(candidates, existing)
+        self.assertEqual(discarded, 2)
+        self.assertEqual(len(fresh), 1)
+        self.assertIn("soja", fresh[0]["title"])
+
 
 if __name__ == "__main__":
     unittest.main()

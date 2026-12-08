@@ -685,6 +685,63 @@ class GeminiStudio:
             db.commit()
             return {"trends": result_items, "source": "live_web", "query": search_term, "raw_sources_count": len(live_articles)}
 
+    def summarize_trend_article(
+        self, title: str, source_url: str = "", source_name: str = "", snippet: str = ""
+    ) -> dict:
+        """
+        Lê o conteúdo real da URL do artigo (quando acessível) e devolve um Briefing Executivo
+        estruturado (fatos reais, ângulo VisionAI, ângulo Hugo Marques e cuidado editorial)
+        para revisão humana antes de gerar o post.
+        """
+        extracted = ""
+        read_full = False
+        if source_url and source_url.startswith("http") and "news.google.com" not in source_url:
+            extracted = fetch_url_content(source_url, max_chars=7000) or ""
+            if len(extracted.strip()) >= 280:
+                read_full = True
+
+        source_material = extracted if read_full else (snippet or title)
+        prompt = (
+            "Você é o Agente Editorial Sênior da VisionAI e do fundador Hugo Marques (especialista em SAP, ERP, IA Corporativa e Edge AI).\n"
+            f"TÍTULO DA MATÉRIA: {title}\n"
+            f"FONTE: {source_name or 'Web'}\n"
+            f"CONTEÚDO {'COMPLETO EXTRAÍDO' if read_full else 'DISPONÍVEL (MANCHETE/RESUMO)'}:\n{source_material[:5500]}\n\n"
+            "Produza um Briefing Executivo conciso em Português do Brasil para Hugo ler em 20 segundos antes de decidir se vai postar.\n"
+            "REGRAS: Nunca invente dados que não estejam no texto. Seja objetivo e técnico.\n"
+            'Responda APENAS JSON válido:\n'
+            '{"executive_summary": "Resumo direto em 3 frases do que realmente aconteceu.", '
+            '"key_facts": ["Fato/número real 1", "Fato/número real 2", "Fato/número real 3"], '
+            '"angle_visionai": "Como conectar com a VisionAI (Edge AI, CFTV, Agro, WhatsApp/ERP ou entrega em 6 semanas) sem forçar.", '
+            '"angle_hugo": "Como Hugo Marques pode comentar no perfil pessoal (visão de CTO, arquitetura SAP/ERP, governança de IA).", '
+            '"editorial_caution": "1 cuidado editorial para não parecer propaganda de terceiros ou clichê."}'
+        )
+        parsed = self._ask_json(prompt, temperature=0.35, expect="object", tier="fast")
+        if not isinstance(parsed, dict) or not parsed.get("executive_summary"):
+            parsed = {
+                "executive_summary": f"Matéria de {source_name or 'fonte web'} sobre: {title}.",
+                "key_facts": [snippet[:180] if snippet else title],
+                "angle_visionai": "Conectar a tendência com implementação prática em produção (6 semanas) e governança.",
+                "angle_hugo": "Trazer visão prática de arquitetura empresarial (ERP/IA) e maturidade operacional.",
+                "editorial_caution": "Evitar repetir o press release; adicionar ponto de vista crítico de engenharia.",
+            }
+
+        facts = parsed.get("key_facts") if isinstance(parsed.get("key_facts"), list) else []
+        briefing_context = (
+            f"FATOS DA MATÉRIA ({source_name or 'Web'}): {parsed.get('executive_summary', '')} "
+            + " | ".join(str(f) for f in facts[:3])
+        )
+        return {
+            "ok": True,
+            "read_full_article": read_full,
+            "extracted_chars": len(extracted),
+            "executive_summary": str(parsed.get("executive_summary", "")),
+            "key_facts": [str(f) for f in facts[:4]],
+            "angle_visionai": str(parsed.get("angle_visionai", "")),
+            "angle_hugo": str(parsed.get("angle_hugo", "")),
+            "editorial_caution": str(parsed.get("editorial_caution", "")),
+            "briefing_context": briefing_context[:900],
+        }
+
     def mark_trend_used(self, trend_id: Optional[int] = None, topic: Optional[str] = None) -> bool:
         with db_session() as db:
             target = None

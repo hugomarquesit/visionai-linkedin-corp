@@ -1065,6 +1065,23 @@ def execute_agent_action(payload: ExecuteAgentActionPayload, _: bool = Depends(r
 
     return {"ok": True, "draft_id": draft_id, **res}
 
+class SummarizeTrendPayload(BaseModel):
+    title: str
+    source_url: Optional[str] = ""
+    source_name: Optional[str] = ""
+    snippet: Optional[str] = ""
+
+
+@app.post("/api/ai/trends/summarize")
+def summarize_trend_article_route(payload: SummarizeTrendPayload, _: bool = Depends(require_auth)):
+    return ai.summarize_trend_article(
+        title=payload.title,
+        source_url=payload.source_url or "",
+        source_name=payload.source_name or "",
+        snippet=payload.snippet or "",
+    )
+
+
 @app.get("/api/ai/web-trends")
 @app.get("/api/gemini/web-trends")
 def gemini_web_trends(query: Optional[str] = None, refresh: bool = False, _: bool = Depends(require_auth)):

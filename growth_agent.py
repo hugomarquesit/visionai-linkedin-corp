@@ -8,12 +8,61 @@ Primary model: thinkingmachines/inkling-2-small (via shared NVIDIA_API_KEY)
 Automatic fallback: nvidia/nemotron-3.5-super-vl-120b-a12b (or active gateway text model)
 """
 
+import re
 import json
 import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
-from database import AgentAuditReport, PostDraft, ScheduledPost, db_session, get_brand_dna_dict
+from database import AgentAuditReport, ApprovalQueueItem, PostDraft, ScheduledPost, db_session, get_brand_dna_dict
 from llm_gateway import parse_llm_json
+from research_fetcher import search_live_web_news
+
+_PT_EN_STOPWORDS = {
+    "para", "como", "sobre", "mais", "entre", "pela", "pelo", "pelos", "pelas",
+    "com", "sem", "uma", "uns", "umas", "que", "dos", "das", "nos", "nas",
+    "por", "este", "esta", "isso", "esse", "essa", "seu", "sua", "seus", "suas",
+    "the", "and", "for", "with", "from", "that", "this", "into", "your", "how",
+    "are", "was", "were", "will", "have", "has", "not", "can", "all", "new",
+    "visionai", "linkedin", "post", "posts", "artigo", "empresa", "empresas",
+}
+
+
+def _extract_topic_tokens(text: str) -> set:
+    clean = re.sub(r"[^a-zA-Z0-9áéíóúâêîôûãõçÁÉÍÓÚÂÊÎÔÛÃÕÇ]+", " ", (text or "").lower())
+    return {w for w in clean.split() if len(w) >= 4 and w not in _PT_EN_STOPWORDS}
+
+
+def filter_duplicate_candidates(
+    candidates: List[Dict[str, Any]], existing_texts: List[str], threshold: float = 0.32
+) -> Tuple[List[Dict[str, Any]], int]:
+    """
+    Descarta notícias/temas candidatos que já tenham alta sobreposição temática
+    com posts recentes da VisionAI, do perfil pessoal Hugo Marques ou rascunhos.
+    """
+    existing_sets = [_extract_topic_tokens(t) for t in existing_texts if t and len(t.strip()) >= 12]
+    existing_sets = [s for s in existing_sets if len(s) >= 2]
+    if not existing_sets:
+        return candidates, 0
+
+    fresh: List[Dict[str, Any]] = []
+    discarded = 0
+    for cand in candidates:
+        cand_tokens = _extract_topic_tokens(f"{cand.get('title', '')} {cand.get('snippet', '')}")
+        if len(cand_tokens) < 2:
+            fresh.append(cand)
+            continue
+        is_dup = False
+        for ex in existing_sets:
+            inter = len(cand_tokens & ex)
+            denom = min(len(cand_tokens), len(ex))
+            if denom > 0 and (inter / denom) >= threshold and inter >= 2:
+                is_dup = True
+                break
+        if is_dup:
+            discarded += 1
+        else:
+            fresh.append(cand)
+    return fresh, discarded
 
 PRIMARY_AGENT_MODEL = "thinkingmachines/inkling-2-small"
 FALLBACK_AGENT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -87,15 +136,18 @@ REGRAS DE SAÍDA (OBRIGATÓRIO):
   "actions": [
     {{
       "title": "Título curto e imperativo da ação (ex: Destravar comentários técnicos em CFTV/RTSP)",
+      "target": "organization | member",
       "category": "engenharia | marketing | conversao | cadencia",
       "priority": "alta | media | baixa",
-      "rationale": "Por que fazer isso agora com base nas métricas e posts analisados.",
-      "suggested_topic": "Tema completo e específico pronto para enviar ao Estúdio IA da VisionAI",
+      "rationale": "Por que fazer isso agora com base nas métricas, posts analisados e radar proativo.",
+      "suggested_topic": "Tema completo e específico pronto para enviar ao Estúdio IA",
       "suggested_objective": "engenharia_campo | estudo_caso_factual | convite_diagnostico",
       "cta_label": "Gerar Post Corretivo"
     }}
   ]
 }}
+- ANTI-DUPLICAÇÃO OBRIGATÓRIA: verifique `recent_published_posts` (VisionAI), `recent_personal_posts` (Hugo Marques) e `recent_draft_topics`. NUNCA sugira um tema já publicado ou já rascunhado recentemente em nenhum dos dois perfis!
+- PROATIVIDADE DUAL-TRACK: use os itens inéditos de `radar_visionai` e `radar_hugo` quando relevantes. Inclua pelo menos 2 ações para `organization` (VisionAI) e 1 ação para `member` (Perfil Pessoal Hugo Marques — SAP/ERP/IA/Liderança).
 - Gere exatamente 3 achados em `diagnosis` e exatamente 3 ações práticas em `actions` (cobrindo o mix 70/20/10).
 """
 
@@ -121,17 +173,33 @@ class VisionAIGrowthAgent:
         }
 
     def collect_snapshot(self) -> Dict[str, Any]:
-        """Coleta métricas reais do LinkedIn + histórico de posts + pipeline local SQLite."""
+        """Coleta métricas reais + posts VisionAI + posts pessoais + radar proativo anti-duplicação."""
+        from concurrent.futures import ThreadPoolExecutor
+
         summary = self.li.get_dashboard_summary()
-        pub_res = self.li.get_org_posts(count=10)
+        pub_res = self.li.get_org_posts(count=15)
         published_posts = pub_res.get("posts", []) if pub_res.get("ok") else []
+
+        personal_posts = []
+        if hasattr(self.li, "get_member_posts"):
+            try:
+                per_res = self.li.get_member_posts(count=15)
+                if per_res.get("ok"):
+                    personal_posts = per_res.get("posts", [])
+            except Exception:
+                pass
 
         drafts_count = 0
         scheduled_pending = 0
         scheduled_published = 0
+        recent_draft_topics: List[str] = []
         try:
             with db_session() as db:
                 drafts_count = db.query(PostDraft).count()
+                recent_drafts = db.query(PostDraft).order_by(PostDraft.created_at.desc()).limit(12).all()
+                recent_draft_topics = [f"{d.topic or ''} {(d.post_text or '')[:120]}" for d in recent_drafts]
+                recent_gov = db.query(ApprovalQueueItem).order_by(ApprovalQueueItem.created_at.desc()).limit(10).all()
+                recent_draft_topics.extend(f"{g.title or ''} {(g.content or '')[:120]}" for g in recent_gov)
                 scheduled_pending = db.query(ScheduledPost).filter(
                     ScheduledPost.status.in_(["PENDING", "pending"])
                 ).count()
@@ -149,8 +217,46 @@ class VisionAIGrowthAgent:
                 else "n/a",
                 "snippet": (p.get("text") or "").replace("\n", " ")[:180],
             }
-            for p in published_posts[:7]
+            for p in published_posts[:10]
         ]
+        recent_personal_compact = [
+            {
+                "date": datetime.datetime.utcfromtimestamp(p["created_at"] / 1000).strftime("%Y-%m-%d")
+                if p.get("created_at")
+                else "n/a",
+                "snippet": (p.get("text") or "").replace("\n", " ")[:180],
+            }
+            for p in personal_posts[:10]
+        ]
+
+        # Radar proativo paralelo (VisionAI + Pessoal Hugo) com filtro anti-duplicação
+        existing_corpus = (
+            [p.get("text") or "" for p in published_posts]
+            + [p.get("text") or "" for p in personal_posts]
+            + recent_draft_topics
+        )
+        radar_visionai: List[dict] = []
+        radar_hugo: List[dict] = []
+        discarded_dups = 0
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_org = pool.submit(search_live_web_news, "Visao Computacional Edge AI industria agro", 6)
+                f_per = pool.submit(search_live_web_news, "SAP Joule ERP agentes IA", 6)
+                raw_org = f_org.result() or []
+                raw_per = f_per.result() or []
+            filt_org, d1 = filter_duplicate_candidates(raw_org, existing_corpus)
+            filt_per, d2 = filter_duplicate_candidates(raw_per, existing_corpus)
+            discarded_dups = d1 + d2
+            radar_visionai = [
+                {"title": a["title"], "source": a.get("source_name", ""), "date": a.get("published_at", ""), "url": a.get("url", "")}
+                for a in filt_org[:4]
+            ]
+            radar_hugo = [
+                {"title": a["title"], "source": a.get("source_name", ""), "date": a.get("published_at", ""), "url": a.get("url", "")}
+                for a in filt_per[:4]
+            ]
+        except Exception as e:
+            print(f"[GrowthAgent] Aviso no radar proativo: {e}")
 
         return {
             "org_name": summary.get("org", {}).get("name", "VisionAI"),
@@ -158,7 +264,13 @@ class VisionAIGrowthAgent:
             "monthly_points": len(summary.get("monthly_data", [])),
             "monthly_recent": (summary.get("monthly_data") or [])[-4:],
             "published_count": len(published_posts),
+            "personal_published_count": len(personal_posts),
             "recent_published_posts": recent_posts_compact,
+            "recent_personal_posts": recent_personal_compact,
+            "recent_draft_topics": [t[:120] for t in recent_draft_topics[:8]],
+            "radar_visionai_fresh": radar_visionai,
+            "radar_hugo_fresh": radar_hugo,
+            "discarded_duplicates_count": discarded_dups,
             "pipeline": {
                 "drafts": drafts_count,
                 "scheduled_pending": scheduled_pending,

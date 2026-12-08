@@ -509,6 +509,26 @@ class LinkedInCorporate:
             "error": (res.get("error") or v2_res.get("error") or "")[:240],
         }
 
+    def get_member_posts(self, count: int = 15) -> dict:
+        """Lista posts recentes do perfil pessoal (para deduplicação no Agente Monitor)."""
+        encoded_person = urllib.parse.quote(self.person_urn, safe="")
+        res = self._get(
+            f"/rest/posts?author={encoded_person}&q=author&count={int(count)}&sortBy=LAST_MODIFIED"
+        )
+        items = []
+        if res.get("ok"):
+            for el in res.get("data", {}).get("elements", []) or []:
+                urn = el.get("id", "")
+                items.append({
+                    "urn": urn,
+                    "text": el.get("commentary", "") or "",
+                    "created_at": el.get("publishedAt") or el.get("createdAt") or el.get("lastModifiedAt"),
+                    "lifecycle_state": el.get("lifecycleState", "PUBLISHED"),
+                    "source": "linkedin_member_rest",
+                })
+            return {"ok": True, "posts": items}
+        return {"ok": False, "posts": [], "status": res.get("status")}
+
     def _upload_image(self, image_bytes: bytes, mime_type: str = "image/jpeg", owner_urn: Optional[str] = None) -> dict:
         """
         Faz upload de uma imagem para o LinkedIn e retorna o imageUrn.
