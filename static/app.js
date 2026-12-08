@@ -1740,30 +1740,52 @@ function openScheduleModal() {
 window.publishGeneratedPost = publishGeneratedPost;
 window.openScheduleModal = openScheduleModal;
 
-async function regenerateMediaFromText() {
-  const revisedText = $('gen-editable-text') ? $('gen-editable-text').value.trim() : '';
-  if (!revisedText) { showToast('Escreva ou revise o texto antes de re-gerar a mídia', 'error'); return; }
+function syncVoiceAndTarget() {
+  const voice = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
+  if ($('gen-publish-target')) {
+    $('gen-publish-target').value = voice === 'founder' ? 'member' : 'organization';
+  }
+  if ($('gen-art-style') && voice === 'founder' && $('gen-art-style').value === 'photo') {
+    $('gen-art-style').value = 'editorial_executive';
+  }
+}
+window.syncVoiceAndTarget = syncVoiceAndTarget;
 
+async function regenerateMediaFromText(forcedMediaType = null) {
+  const editable = $('gen-editable-text') ? $('gen-editable-text').value.trim() : '';
+  const bodyTxt = $('gen-text-content') ? $('gen-text-content').textContent.trim() : '';
+  const revisedText = editable || bodyTxt;
+  if (!revisedText) { showToast('Gere ou escreva o texto do post antes de gerar uma nova mídia.', 'error'); return; }
+
+  const targetMedia = forcedMediaType || (currentMediaMode === 'video' ? 'video' : 'image');
   const topic = $('gen-topic') ? $('gen-topic').value.trim() : '';
-  const tone = $('gen-tone') ? $('gen-tone').value : '';
-  const objective = $('gen-content-objective') ? $('gen-content-objective').value : '';
+  const tone = $('gen-tone') ? $('gen-tone').value : 'engenharia_direta';
+  const objective = $('gen-content-objective') ? $('gen-content-objective').value : 'engenharia_campo';
   const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'photo_pure';
   const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
   const aspectRatio = $('gen-aspect-ratio') ? $('gen-aspect-ratio').value : '4:5';
   const voiceMode = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
 
-  const btn = $('regenerate-media-btn');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = '🔄 Re-gerando mídia...';
-  }
+  const imgBtn = $('regenerate-media-btn');
+  const vidBtn = $('regenerate-video-btn');
+  if (imgBtn) imgBtn.disabled = true;
+  if (vidBtn) vidBtn.disabled = true;
+  if (targetMedia === 'video' && vidBtn) vidBtn.textContent = '⏳ Gerando Vídeo MP4 (~18s)...';
+  else if (imgBtn) imgBtn.textContent = '⏳ Gerando Nova Foto (~12s)...';
+
+  showToast(
+    targetMedia === 'video'
+      ? 'Gerando vídeo editorial MP4 alinhado ao texto do post (~18s)...'
+      : 'Gerando nova fotografia FLUX alinhada ao texto do post (~12s)...',
+    'info'
+  );
 
   try {
     const { ok, data } = await apiFetch('/api/ai/regenerate-media', {
       method: 'POST',
       body: JSON.stringify({
         revised_text: revisedText,
-        media_type: currentMediaMode,
+        media_type: targetMedia,
         overlay_style: overlayStyle,
         art_style: artStyle,
         aspect_ratio: aspectRatio,
@@ -1774,25 +1796,27 @@ async function regenerateMediaFromText() {
       }),
     });
 
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = '🔄 Re-gerar Mídia com Texto Revisado';
-    }
+    if (imgBtn) { imgBtn.disabled = false; imgBtn.textContent = '🖼️ Gerar Nova Foto'; }
+    if (vidBtn) { vidBtn.disabled = false; vidBtn.textContent = '🎥 Gerar Vídeo MP4'; }
 
-    if (ok && data.image_base64) {
-      updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || currentMediaMode);
-      showToast('Mídia re-gerada e sincronizada!', 'success');
+    if (ok && data && data.image_base64) {
+      updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || targetMedia);
+      showToast(
+        (data.image_mime || '').includes('video')
+          ? 'Vídeo MP4 gerado e sincronizado no Live Canvas!'
+          : 'Nova foto FLUX gerada e sincronizada no Live Canvas!',
+        'success'
+      );
     } else {
-      showToast('Erro ao re-gerar mídia', 'error');
+      showToast('Erro ao gerar nova mídia. Tente novamente.', 'error');
     }
   } catch (e) {
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = '🔄 Re-gerar Mídia com Texto Revisado';
-    }
-    showToast('Erro ao re-gerar mídia', 'error');
+    if (imgBtn) { imgBtn.disabled = false; imgBtn.textContent = '🖼️ Gerar Nova Foto'; }
+    if (vidBtn) { vidBtn.disabled = false; vidBtn.textContent = '🎥 Gerar Vídeo MP4'; }
+    showToast('Erro de conexão ao gerar mídia.', 'error');
   }
 }
+window.regenerateMediaFromText = regenerateMediaFromText;
 
 async function uploadCustomMediaFile(file) {
   if (!file) return;
@@ -2097,7 +2121,7 @@ async function init() {
       if ($('gen-chars')) $('gen-chars').textContent = `${val.length} caracteres`;
     });
   }
-  addEv('regenerate-media-btn', 'click', regenerateMediaFromText);
+  // regenerate-media-btn já chama regenerateMediaFromText('image') via onclick (evita disparo duplo)
 
   if (authed) {
     loadAutoTopics();

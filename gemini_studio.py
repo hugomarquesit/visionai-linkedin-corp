@@ -189,12 +189,14 @@ class GeminiStudio:
 
         return generate_svg_banner(pt_title, brand_dna=dna, category=category), "image/svg+xml", "svg-fallback"
 
-    def _build_visual_prompt(self, topic: str, post_text: str, art_style: str = "auto") -> str:
+    def _build_visual_prompt(
+        self, topic: str, post_text: str, art_style: str = "auto", voice_mode: str = "corporate"
+    ) -> str:
         style_map = {
             "auto": (
-                "Bloomberg Businessweek / Monocle magazine editorial photography. Match the exact subject of the topic "
-                "(enterprise software/SAP/ERP -> modern glass-and-wood executive boardroom or solution architect with clean laptop; "
-                "factory/CFTV -> authentic industrial floor with operators; agro -> real daylight agricultural field; "
+                "Bloomberg Businessweek / Monocle magazine editorial photography. Match the EXACT real-world subject of the post "
+                "(SAP/ERP/enterprise software -> modern glass-and-wood executive boardroom or solution architect at a clean desk; "
+                "factory/CFTV/EPI -> authentic industrial floor with operators wearing safety gear; agro -> sunlit real Brazilian crop field; "
                 "founder leadership -> candid minimalist workspace). Natural directional daylight, 50mm f/2.0 lens, refined neutral palette."
             ),
             "editorial_executive": (
@@ -219,25 +221,33 @@ class GeminiStudio:
                 "with workers wearing yellow hard hats and high-visibility vests near equipment, sharp realistic lighting."
             ),
             "cinematic": (
-                "Grounded documentary film still (16:9), realistic enterprise or field operation, natural Kodak-like color grading, "
+                "Grounded documentary film still, realistic enterprise or field operation, natural Kodak-like color grading, "
                 "authentic human presence, soft natural depth of field."
             ),
         }
-        style_hint = style_map.get(art_style, style_map["auto"])
+        # If founder mode and art_style is auto, gently bias toward executive editorial unless topic is clearly factory/agro
+        effective_style = art_style or "auto"
+        style_hint = style_map.get(effective_style, style_map["auto"])
+        voice_hint = (
+            "Personal Founder / CTO thought leadership post (editorial, human, authentic executive atmosphere)."
+            if voice_mode == "founder"
+            else "VisionAI corporate engineering post (authoritative, grounded B2B operational realism)."
+        )
         prompt = (
-            "Write ONE concrete, magazine-grade English photography prompt (max 60 words) for a B2B LinkedIn post.\n"
-            f"Topic: {topic}\n"
-            f"Post excerpt: {post_text[:450]}\n"
-            f"Art direction: {style_hint}\n"
+            "You are an Art Director for Bloomberg Businessweek & Monocle. Read the FINAL LinkedIn post below and write ONE concrete English photography prompt (max 65 words) that DIRECTLY illustrates the exact scene, industry, and subject of this post.\n"
+            f"POST TOPIC: {topic}\n"
+            f"FINAL POST TEXT:\n{post_text[:950]}\n\n"
+            f"PROFILE CONTEXT: {voice_hint}\n"
+            f"ART DIRECTION: {style_hint}\n"
             "STRICT RULES:\n"
-            "- Visually match the ACTUAL topic (do NOT force a factory or VR headset if the topic is SAP, ERP, software, or executive leadership).\n"
-            "- Grounded real-world photography with natural lighting, realistic human posture, clean composition, generous breathing room.\n"
-            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, stock-photo fake smiles, ANY text, words, letters, UI charts, or logos.\n"
+            "- The visual scene MUST directly match the exact industry and subject of the FINAL POST TEXT (e.g., SAP/ERP -> enterprise tech office/boardroom; Agro -> real crop field; CFTV/EPI -> real warehouse/factory floor; WhatsApp/CRM -> real operations manager).\n"
+            "- Describe concrete physical elements: Subject + Real Environment + Natural Lighting + Camera/Lens + Color Palette.\n"
+            "- STRICTLY FORBIDDEN: cyberpunk, neon glow, glowing brains, sci-fi robots, floating holograms, blue matrix circuits, fake stock smiles, ANY text, words, letters, dashboards with text, or logos.\n"
             "Return ONLY the English photography prompt."
         )
-        raw = self._ask_text(prompt, temperature=0.45, tier="fast", max_tokens=180).strip()
+        raw = self._ask_text(prompt, temperature=0.45, tier="fast", max_tokens=190).strip()
         if not raw or raw.startswith("[Erro"):
-            return f"Editorial documentary photograph in Bloomberg Businessweek style illustrating {topic[:80]}, natural window daylight, 50mm lens, clean architectural composition, NO cyberpunk, NO neon, NO text"
+            return f"Editorial documentary photograph in Bloomberg Businessweek style directly illustrating {topic[:90]}, natural window daylight, 50mm lens, clean architectural composition, NO cyberpunk, NO neon, NO text"
         return raw
 
     # ── Auto Topics ──────────────────────────────────────────────────────────
@@ -315,10 +325,10 @@ class GeminiStudio:
             image_prompt = ""
             headline = topic[:90]
 
-        if not image_prompt:
-            image_prompt = self._build_visual_prompt(topic, content, art_style=art_style)
-
         content, quality_score, quality_notes = self._quality_gate(content, topic, content_objective)
+
+        # Sempre gera o prompt visual a partir do TEXTO FINAL revisado + art_style + voice_mode
+        image_prompt = self._build_visual_prompt(topic, content, art_style=art_style, voice_mode=voice_mode)
 
         image_b64, image_mime, used_img_model = ("", "image/jpeg", "")
         if media_type != "none":
@@ -461,7 +471,7 @@ class GeminiStudio:
         voice_mode: str = "corporate",
     ) -> dict:
         headline = topic or (revised_text.strip().split("\n")[0][:85] if revised_text else "VisionAI Insights")
-        image_prompt = self._build_visual_prompt(headline, revised_text, art_style=art_style)
+        image_prompt = self._build_visual_prompt(headline, revised_text, art_style=art_style, voice_mode=voice_mode)
         image_b64, image_mime, used_img_model = self._generate_visual(
             image_prompt,
             pt_title=headline,

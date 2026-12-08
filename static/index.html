@@ -367,33 +367,31 @@
             </div>
 
             <div class="field-group">
-              <label>Perfil de Narrativa &amp; Tom de Voz</label>
-              <select id="gen-voice-mode" class="select-field" style="border-color: rgba(158,255,0,0.4);">
-                <option value="corporate">🏢 Institucional (Página Oficial VisionAI)</option>
-                <option value="founder">👤 Founder / Thought Leadership (Storytelling em 1ª pessoa)</option>
+              <label>Perfil de Narrativa &amp; Destino</label>
+              <select id="gen-voice-mode" class="select-field" style="border-color: rgba(158,255,0,0.4);" onchange="syncVoiceAndTarget()">
+                <option value="corporate">🏢 VisionAI (Institucional Técnico — Página Oficial)</option>
+                <option value="founder">👤 Hugo Marques (Founder / 1ª Pessoa — Perfil Pessoal)</option>
               </select>
             </div>
             
             <div class="field-group">
-              <label>Formato de Conteúdo</label>
+              <label>Estrutura do Post</label>
               <select id="gen-format" class="select-field">
-                <option value="pulse_article">📊 Artigo Estratégico (Pulse / Sensor)</option>
-                <option value="strategic_framework">🏛️ Framework Executivo &amp; Manifesto</option>
-                <option value="case">📈 Estudo de Caso ROI &amp; Métricas</option>
-                <option value="storytelling">📖 Storytelling Corporativo</option>
-                <option value="insight">💡 Insight Provocativo C-Level</option>
-                <option value="standard">📝 Post B2B Padrão + Banner</option>
+                <option value="insight" selected>💡 Insight Técnico / Opinião Executiva (Mais Engajamento)</option>
+                <option value="case">📈 Estudo de Caso (Gargalo → Arquitetura → Métrica)</option>
+                <option value="strategic_framework">🏛️ Framework / Checklist Prático (Alta Taxa de Salvamento)</option>
+                <option value="storytelling">📖 Bastidores de Engenharia / Storytelling Real</option>
+                <option value="pulse_article">📊 Análise Profunda / Artigo Técnico</option>
               </select>
             </div>
             
             <div class="field-group">
-              <label>Estilo do Tom (Padrão VisionAI)</label>
+              <label>Tom Editorial</label>
               <select id="gen-tone" class="select-field">
                 <option value="engenharia_direta" selected>⚙️ Engenharia Direta (Sóbrio, Técnico &amp; Operação Real)</option>
-                <option value="diagnostico_executivo">📊 Diagnóstico Executivo (ROI, Prazo 6 Semanas &amp; Risco)</option>
-                <option value="estudo_de_caso">📈 Estudo de Caso Factual (Gargalo → Arquitetura → Métrica)</option>
-                <option value="desmistificacao">🎯 Desmistificação Sem Hype (Edge Local vs Nuvem/PoC)</option>
-                <option value="educativo">📚 Educativo Técnico (Tradução de Papers &amp; Arquitetura)</option>
+                <option value="desmistificacao">🎯 Desmistificação Sem Hype (Edge Local vs Nuvem / PoC)</option>
+                <option value="diagnostico_executivo">📊 Diagnóstico Executivo (ROI, Prazo &amp; Risco)</option>
+                <option value="educativo">📚 Didático Técnico (Tradução de Arquitetura &amp; Papers)</option>
               </select>
             </div>
             
@@ -535,8 +533,11 @@
               <button class="btn btn-secondary" id="btn-send-telegram-approval" onclick="sendStudioPostToApproval()" style="flex:1; min-width:180px; padding:12px; font-weight:700; font-size:13px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:8px; cursor:pointer;">
                 📤 Enviar p/ Aprovação (Telegram)
               </button>
-              <button class="btn btn-outline" id="regenerate-media-btn" onclick="regenerateMediaFromText()" style="flex:1; min-width:200px; padding:12px; font-weight:600; font-size:13px; background:transparent; color:#94a3b8; border:1px solid #334155; border-radius:8px; cursor:pointer;">
-                🔄 Re-gerar Mídia
+              <button class="btn btn-outline" id="regenerate-media-btn" type="button" onclick="regenerateMediaFromText('image')" style="flex:1; min-width:170px; padding:12px; font-weight:700; font-size:13px; background:transparent; color:#9EFF00; border:1px solid rgba(158,255,0,0.45); border-radius:8px; cursor:pointer;">
+                🖼️ Gerar Nova Foto
+              </button>
+              <button class="btn btn-outline" id="regenerate-video-btn" type="button" onclick="regenerateMediaFromText('video')" style="flex:1; min-width:170px; padding:12px; font-weight:700; font-size:13px; background:transparent; color:#c4b5fd; border:1px solid rgba(167,139,250,0.45); border-radius:8px; cursor:pointer;">
+                🎥 Gerar Vídeo MP4
               </button>
             </div>
 
@@ -1226,6 +1227,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=458"></script>
+<script src="/static/app.js?v=459"></script>
 </body>
 </html>
