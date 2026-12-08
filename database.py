@@ -176,6 +176,41 @@ class AgentAuditReport(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class TelegramConfig(Base):
+    __tablename__ = "telegram_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bot_token = Column(Text, default="")
+    chat_id = Column(String, default="")
+    webhook_secret = Column(String, default="")
+    enabled = Column(Boolean, default=True)
+    auto_notify_audits = Column(Boolean, default=True)
+    auto_notify_drafts = Column(Boolean, default=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
+class ApprovalQueueItem(Base):
+    __tablename__ = "approval_queue"
+
+    id = Column(Integer, primary_key=True, index=True)
+    item_type = Column(String, default="post_org")  # "post_org" | "post_member" | "comment_reply"
+    status = Column(String, default="pending")  # "pending" | "approved" | "published" | "rejected" | "failed"
+    title = Column(String, default="")
+    content = Column(Text, default="")
+    media_type = Column(String, default="image")  # "image" | "video" | "none"
+    image_base64 = Column(Text, default="")
+    image_mime = Column(String, default="image/jpeg")
+    target_urn = Column(String, default="")  # post_urn for comment_reply
+    source = Column(String, default="studio")  # "growth_agent" | "weekly_pack" | "studio" | "comments_inbox"
+    quality_score = Column(String, default="")
+    telegram_message_id = Column(String, default="")
+    published_urn = Column(String, default="")
+    error_message = Column(Text, default="")
+    decided_by = Column(String, default="")  # "web_admin" | "telegram"
+    decided_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
 def init_db():
     try:
         Base.metadata.create_all(bind=engine)

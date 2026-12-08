@@ -363,3 +363,66 @@ def render_carousel_pdf(
     out_pdf = io.BytesIO()
     writer.write(out_pdf)
     return base64.b64encode(out_pdf.getvalue()).decode("utf-8"), previews_b64
+
+
+def render_editorial_motion_video(
+    image_b64: str, image_mime: str = "image/jpeg", duration_s: int = 8
+) -> Tuple[str, str]:
+    """
+    Transforma uma fotografia FLUX em um vídeo editorial H.264 MP4 (1280x720, 25fps,
+    efeito Ken Burns suave) compatível com LinkedIn /rest/videos e Telegram sendVideo.
+    Fallback automático para a imagem original caso ffmpeg não esteja disponível.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    if not image_b64 or not shutil.which("ffmpeg"):
+        return image_b64, image_mime
+
+    try:
+        raw_bytes = base64.b64decode(image_b64)
+        ext = ".jpg"
+        if "svg" in (image_mime or "").lower() or raw_bytes.lstrip().startswith(b"<svg"):
+            import cairosvg
+            raw_bytes = cairosvg.svg2png(bytestring=raw_bytes, output_width=1280, output_height=720)
+            ext = ".png"
+        elif "png" in (image_mime or "").lower():
+            ext = ".png"
+
+        frames = max(75, int(duration_s) * 25)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            in_path = f"{tmpdir}/frame{ext}"
+            out_path = f"{tmpdir}/editorial.mp4"
+            with open(in_path, "wb") as f:
+                f.write(raw_bytes)
+
+            vf = (
+                "scale=1600:900:force_original_aspect_ratio=increase,"
+                "crop=1600:900,"
+                f"zoompan=z='min(zoom+0.0007,1.12)':d={frames}:"
+                "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=25"
+            )
+            cmd = [
+                "ffmpeg", "-y",
+                "-loop", "1",
+                "-i", in_path,
+                "-vf", vf,
+                "-t", str(duration_s),
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+                "-preset", "veryfast",
+                "-crf", "23",
+                out_path,
+            ]
+            proc = subprocess.run(cmd, capture_output=True, timeout=40)
+            if proc.returncode == 0:
+                with open(out_path, "rb") as vf_out:
+                    mp4_bytes = vf_out.read()
+                if mp4_bytes:
+                    return base64.b64encode(mp4_bytes).decode("utf-8"), "video/mp4"
+    except Exception as e:
+        print(f"Aviso ao renderizar vídeo editorial MP4 (usando imagem): {e}")
+
+    return image_b64, image_mime

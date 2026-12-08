@@ -419,11 +419,12 @@ class LinkedInCorporate:
         start = now - (360 * 24 * 60 * 60 * 1000)
         return self.get_share_statistics(start, now, "MONTH")
 
-    # ─── w_organization_social + w_organization_social_feed ───────────────────
-    def create_org_post(self, text: str, visibility: str = "PUBLIC") -> dict:
-        """Publica um post na página da organização Vizionai."""
+    # ─── w_organization_social + w_member_social ──────────────────────────────
+    def create_org_post(self, text: str, visibility: str = "PUBLIC", target: str = "organization") -> dict:
+        """Publica um post na página da organização VisionAI ou no perfil pessoal (target='member')."""
+        author = self.person_urn if target == "member" else self.org_urn
         payload = {
-            "author": self.org_urn,
+            "author": author,
             "commentary": text,
             "visibility": visibility,
             "distribution": {"feedDistribution": "MAIN_FEED"},
@@ -498,7 +499,7 @@ class LinkedInCorporate:
             "error": (res.get("error") or v2_res.get("error") or "")[:240],
         }
 
-    def _upload_image(self, image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
+    def _upload_image(self, image_bytes: bytes, mime_type: str = "image/jpeg", owner_urn: Optional[str] = None) -> dict:
         """
         Faz upload de uma imagem para o LinkedIn e retorna o imageUrn.
         Fluxo: initializeUpload → PUT bytes → retorna urn
@@ -508,7 +509,7 @@ class LinkedInCorporate:
         # Step 1: Initialize upload
         init_payload = {
             "initializeUploadRequest": {
-                "owner": self.org_urn,
+                "owner": owner_urn or self.org_urn,
             }
         }
         init_headers = {**self.headers, "Content-Type": "application/json"}
@@ -541,17 +542,19 @@ class LinkedInCorporate:
         text: str,
         image_b64: str,
         image_mime: str = "image/jpeg",
-        alt_text: str = "VisionAI — Enxergando o Futuro com Inteligência",
+        alt_text: str = "VisionAI — Inteligência Artificial Aplicada",
         visibility: str = "PUBLIC",
+        target: str = "organization",
     ) -> dict:
         """
-        Publica um post com imagem na página da organização VisionAI.
+        Publica um post com imagem na página da organização VisionAI ou perfil pessoal (target='member').
         Aceita imagem em base64 (JPEG, PNG ou SVG). Converte SVG para PNG automaticamente via cairosvg.
         """
         import base64 as b64_mod
 
+        author = self.person_urn if target == "member" else self.org_urn
         if not image_b64:
-            return self.create_org_post(text, visibility)
+            return self.create_org_post(text, visibility, target=target)
 
         # Se for SVG, converte para PNG via cairosvg para o LinkedIn aceitar 100% dos uploads com imagem!
         if image_mime == "image/svg+xml" or "<svg" in image_b64.lower() or image_b64.startswith("PHN2Z"):
@@ -566,7 +569,7 @@ class LinkedInCorporate:
                 try:
                     img_bytes = b64_mod.b64decode(image_b64)
                 except Exception:
-                    return self.create_org_post(text, visibility)
+                    return self.create_org_post(text, visibility, target=target)
         else:
             try:
                 img_bytes = b64_mod.b64decode(image_b64)
@@ -574,17 +577,17 @@ class LinkedInCorporate:
                 return {"ok": False, "error": f"Base64 decode failed: {e}"}
 
         # Faz upload da imagem no LinkedIn (retorna imageUrn)
-        upload_result = self._upload_image(img_bytes, image_mime)
+        upload_result = self._upload_image(img_bytes, image_mime, owner_urn=author)
         if not upload_result.get("ok"):
             # Fallback se upload falhar: publica só texto
             print(f"Upload de imagem falhou ({upload_result.get('error')}). Publicando só texto.")
-            return self.create_org_post(text, visibility)
+            return self.create_org_post(text, visibility, target=target)
 
         image_urn = upload_result["image_urn"]
 
         # Cria post com imagem
         payload = {
-            "author": self.org_urn,
+            "author": author,
             "commentary": text,
             "visibility": visibility,
             "distribution": {"feedDistribution": "MAIN_FEED"},
@@ -599,14 +602,14 @@ class LinkedInCorporate:
         }
         return self._post("/rest/posts", payload)
 
-    def _upload_video(self, video_bytes: bytes, mime_type: str = "video/mp4") -> dict:
+    def _upload_video(self, video_bytes: bytes, mime_type: str = "video/mp4", owner_urn: Optional[str] = None) -> dict:
         """
-        Faz upload de um vídeo para o LinkedIn REST API v202503 e retorna o videoUrn.
-        Fluxo: initializeUpload (videos) → PUT bytes → retorna urn
+        Faz upload de um vídeo para o LinkedIn REST API e retorna o videoUrn.
+        Fluxo: initializeUpload (videos) → PUT bytes → finalizeUpload → retorna urn
         """
         init_payload = {
             "initializeUploadRequest": {
-                "owner": self.org_urn,
+                "owner": owner_urn or self.org_urn,
                 "fileSizeBytes": len(video_bytes),
             }
         }
@@ -663,27 +666,29 @@ class LinkedInCorporate:
         video_mime: str = "video/mp4",
         title: str = "VisionAI — Vídeo Institucional",
         visibility: str = "PUBLIC",
+        target: str = "organization",
     ) -> dict:
-        """Publica um post com vídeo na página da organização VisionAI."""
+        """Publica um post com vídeo na página VisionAI ou perfil pessoal (target='member')."""
         import base64 as b64_mod
 
+        author = self.person_urn if target == "member" else self.org_urn
         if not video_b64:
-            return self.create_org_post(text, visibility)
+            return self.create_org_post(text, visibility, target=target)
 
         try:
             v_bytes = b64_mod.b64decode(video_b64)
         except Exception as e:
             return {"ok": False, "error": f"Base64 decode video failed: {e}"}
 
-        upload_result = self._upload_video(v_bytes, video_mime)
+        upload_result = self._upload_video(v_bytes, video_mime, owner_urn=author)
         if not upload_result.get("ok"):
             print(f"Upload de vídeo falhou ({upload_result.get('error')}). Publicando texto.")
-            return self.create_org_post(text, visibility)
+            return self.create_org_post(text, visibility, target=target)
 
         video_urn = upload_result["video_urn"]
 
         payload = {
-            "author": self.org_urn,
+            "author": author,
             "commentary": text,
             "visibility": visibility,
             "distribution": {"feedDistribution": "MAIN_FEED"},
@@ -697,6 +702,86 @@ class LinkedInCorporate:
             },
         }
         return self._post("/rest/posts", payload)
+
+    # ─── r_organization_social_feed + w_organization_social_feed (Comments) ──
+    def get_post_comments(self, post_urn: str, count: int = 20) -> dict:
+        """Lista comentários de um post da organização via Social Actions API."""
+        encoded = urllib.parse.quote(post_urn, safe="")
+        res = self._get(f"/rest/socialActions/{encoded}/comments?count={int(count)}")
+        if not res.get("ok"):
+            res = self._get_legacy_v2(f"/v2/socialActions/{encoded}/comments", params={"count": int(count)})
+        if not res.get("ok"):
+            return {"ok": False, "comments": [], "status": res.get("status"), "error": (res.get("error") or "")[:240]}
+        comments = []
+        for el in (res.get("data") or {}).get("elements", []) or []:
+            comments.append({
+                "id": el.get("id") or el.get("$URN") or "",
+                "actor": el.get("actor", ""),
+                "text": (el.get("message") or {}).get("text", ""),
+                "created_at": (el.get("created") or {}).get("time"),
+            })
+        return {"ok": True, "comments": comments}
+
+    def reply_to_post_comment(self, post_urn: str, text: str, as_org: bool = True) -> dict:
+        """Publica um comentário/resposta em um post como a organização VisionAI ou perfil pessoal."""
+        encoded = urllib.parse.quote(post_urn, safe="")
+        actor = self.org_urn if as_org else self.person_urn
+        payload = {
+            "actor": actor,
+            "object": post_urn,
+            "message": {"text": text},
+        }
+        res = self._post(f"/rest/socialActions/{encoded}/comments", payload)
+        if not res.get("ok"):
+            # Fallback v2
+            try:
+                r = requests.post(
+                    f"{LI_BASE}/v2/socialActions/{encoded}/comments",
+                    headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+                    json=payload,
+                    timeout=15,
+                )
+                if r.status_code in [200, 201]:
+                    return {"ok": True, "data": r.json() if r.text else {}}
+                return {"ok": False, "status": r.status_code, "error": r.text[:240]}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+        return res
+
+    # ─── rw_organization_admin (Page Statistics — Visitas & Cliques no Site) ─
+    def get_page_statistics_last_12m(self) -> dict:
+        """Retorna visitas à página VisionAI e cliques no botão do site (visionai.com.br)."""
+        encoded_org = urllib.parse.quote(self.org_urn, safe="")
+        res = self._get(
+            f"/rest/organizationalEntityPageStatistics?q=organization&organization={encoded_org}"
+        )
+        if not res.get("ok"):
+            res = self._get_legacy_v2(
+                "/v2/organizationalEntityPageStatistics",
+                params={"q": "organization", "organization": self.org_urn},
+            )
+        if not res.get("ok"):
+            return {"ok": False, "page_views": 0, "unique_views": 0, "website_clicks": 0, "status": res.get("status")}
+
+        total_views = 0
+        unique_views = 0
+        website_clicks = 0
+        for el in (res.get("data") or {}).get("elements", []) or []:
+            tps = el.get("totalPageStatistics") or {}
+            views = (tps.get("views") or {}).get("allPageViews") or {}
+            total_views += int(views.get("pageViews", 0) or 0)
+            unique_views += int(views.get("uniquePageViews", 0) or 0)
+            clicks = tps.get("clicks") or {}
+            for bucket in ("desktopCustomButtonClickCounts", "mobileCustomButtonClickCounts"):
+                for item in clicks.get(bucket) or []:
+                    website_clicks += int(item.get("clicks", 0) or 0)
+
+        return {
+            "ok": True,
+            "page_views": total_views,
+            "unique_views": unique_views,
+            "website_clicks": website_clicks,
+        }
 
     def _upload_document(self, pdf_bytes: bytes, title: str = "Document") -> dict:
         """

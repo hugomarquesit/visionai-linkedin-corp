@@ -284,6 +284,11 @@ class GeminiStudio:
             image_b64, image_mime, used_img_model = self._generate_visual(
                 image_prompt, pt_title=headline, overlay_style=overlay_style
             )
+            if media_type == "video" and image_b64:
+                from media_renderer import render_editorial_motion_video
+                image_b64, image_mime = render_editorial_motion_video(image_b64, image_mime, duration_s=8)
+                if image_mime == "video/mp4":
+                    used_img_model = f"{used_img_model}+ffmpeg-mp4"
 
         actual_media_type = "video" if (image_mime and "video" in image_mime) else ("none" if not image_b64 else "image")
         return {
@@ -413,6 +418,11 @@ class GeminiStudio:
         image_b64, image_mime, used_img_model = self._generate_visual(
             image_prompt, pt_title=headline, overlay_style=overlay_style
         )
+        if media_type == "video" and image_b64:
+            from media_renderer import render_editorial_motion_video
+            image_b64, image_mime = render_editorial_motion_video(image_b64, image_mime, duration_s=8)
+            if image_mime == "video/mp4":
+                used_img_model = f"{used_img_model}+ffmpeg-mp4"
         actual_media_type = "video" if (image_mime and "video" in image_mime) else "image"
         return {
             "image_prompt": image_prompt,

@@ -157,6 +157,16 @@
           <div class="kpi-value" id="kpi-engagement">—</div>
           <div class="kpi-sub">taxa média</div>
         </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Visitas à Página</div>
+          <div class="kpi-value" id="kpi-page-views">—</div>
+          <div class="kpi-sub" id="kpi-website-clicks">cliques no site: 0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fila de Aprovação</div>
+          <div class="kpi-value" id="kpi-pending-approvals">—</div>
+          <div class="kpi-sub">aguardando governança</div>
+        </div>
       </div>
 
       <!-- Chart -->
@@ -215,6 +225,10 @@
           <h3 class="card-title">Novo Post para LinkedIn</h3>
           <textarea id="post-text" class="textarea" placeholder="Escreva o conteúdo do post aqui... (ou gere com IA no Estúdio)" rows="8"></textarea>
           <div class="post-options">
+            <select id="post-target" class="select-field" style="border-color:#9EFF00;">
+              <option value="organization">🏢 Página VisionAI</option>
+              <option value="member">👤 Perfil Hugo Marques (Alcance Pessoal)</option>
+            </select>
             <select id="post-visibility" class="select-field">
               <option value="PUBLIC">🌍 Público</option>
               <option value="CONNECTIONS">🔗 Apenas Conexões</option>
@@ -226,6 +240,7 @@
           </div>
           <div class="btn-row">
             <button class="btn-secondary" id="open-studio-btn">✦ Criar no Estúdio IA</button>
+            <button class="btn-secondary" id="send-post-approval-btn" onclick="sendManualPostToApproval()">📤 Enviar p/ Aprovação</button>
             <button class="btn-primary" id="publish-post-btn">Publicar no LinkedIn</button>
           </div>
           <div id="post-result" class="result-box hidden"></div>
@@ -240,6 +255,17 @@
           <div id="drafts-list" class="drafts-list">
             <div class="empty-state"><p>Nenhum rascunho guardado ainda.</p></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Fila de Governança & Aprovações (Web + Telegram) -->
+      <div class="card mb-4" style="border-left:4px solid #9EFF00;">
+        <div class="card-title-row">
+          <h3 class="card-title">🛡️ Fila de Governança &amp; Aprovações (Web + Telegram) <span id="gov-pending-badge" class="chip-badge" style="margin-left:6px; font-size:11px; background:rgba(158,255,0,0.15); color:#9EFF00; padding:2px 8px; border-radius:10px;">0</span></h3>
+          <button class="btn-mini" onclick="loadGovernanceQueue()">🔄 Atualizar Fila</button>
+        </div>
+        <div id="governance-queue-list" class="drafts-list">
+          <div class="empty-state"><p>Nenhum item aguardando aprovação no momento.</p></div>
         </div>
       </div>
 
@@ -395,7 +421,8 @@
               <label>Central de Mídia do Criativo</label>
               <div class="media-mode-tabs" id="media-mode-tabs">
                 <button type="button" class="media-tab-btn active" data-media-type="image">🖼️ Foto IA (FLUX)</button>
-                <button type="button" class="media-tab-btn" data-media-type="custom">📁 Upload Foto / Vídeo (.mp4)</button>
+                <button type="button" class="media-tab-btn" data-media-type="video">🎥 Vídeo Motion IA (MP4)</button>
+                <button type="button" class="media-tab-btn" data-media-type="custom">📁 Upload Foto / Vídeo</button>
               </div>
             </div>
 
@@ -490,6 +517,9 @@
               </button>
               <button class="btn btn-secondary" id="btn-schedule-post" onclick="openScheduleModal()" style="flex:1; min-width:180px; padding:12px; font-weight:700; font-size:14px; background:#1e293b; color:#9EFF00; border:1px solid #9EFF00; border-radius:8px; cursor:pointer;">
                 📅 Agendar Publicação
+              </button>
+              <button class="btn btn-secondary" id="btn-send-telegram-approval" onclick="sendStudioPostToApproval()" style="flex:1; min-width:180px; padding:12px; font-weight:700; font-size:13px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:8px; cursor:pointer;">
+                📤 Enviar p/ Aprovação (Telegram)
               </button>
               <button class="btn btn-outline" id="regenerate-media-btn" onclick="regenerateMediaFromText()" style="flex:1; min-width:200px; padding:12px; font-weight:600; font-size:13px; background:transparent; color:#94a3b8; border:1px solid #334155; border-radius:8px; cursor:pointer;">
                 🔄 Re-gerar Mídia
@@ -1086,6 +1116,47 @@
         </div>
         <div id="li-test-result" style="margin-top:12px; font-size:13px; color:#94a3b8;"></div>
       </div>
+
+      <!-- Governança & Aprovação via Telegram -->
+      <div class="card mt-4" style="border-left:4px solid #38bdf8;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 class="card-title" style="margin-bottom:4px;">🤖 Governança &amp; Aprovação via Telegram</h3>
+            <p style="font-size:12.5px; color:#94a3b8; margin:0;">Receba auditorias do Agente Monitor e aprove posts com foto/vídeo em 1 clique pelo Telegram (com validação estrita de Chat ID e Secret Token).</p>
+          </div>
+          <span id="tg-status-pill" class="chip-badge" style="font-size:11px; padding:4px 10px; border-radius:10px; background:rgba(148,163,184,0.15); color:#94a3b8;">Não configurado</span>
+        </div>
+
+        <div class="two-col-layout">
+          <div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>TELEGRAM_BOT_TOKEN</span>
+                <span id="tg-token-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <input type="password" id="tg-bot-token" class="input-field" placeholder="123456:ABC... (deixe vazio para manter o token atual)" autocomplete="new-password" />
+            </div>
+            <div class="field-group">
+              <label>TELEGRAM_CHAT_ID (Somente este Chat ID pode aprovar)</label>
+              <input type="text" id="tg-chat-id" class="input-field" placeholder="Ex: 123456789" />
+            </div>
+          </div>
+          <div>
+            <div class="field-group" style="display:flex; flex-direction:column; gap:10px; padding-top:8px;">
+              <label class="checkbox-label"><input type="checkbox" id="tg-enabled" checked /> Ativar notificações &amp; aprovações via Telegram</label>
+              <label class="checkbox-label"><input type="checkbox" id="tg-auto-audits" checked /> Enviar auditorias diárias do Agente Monitor (com botões Criar Foto / Vídeo)</label>
+              <label class="checkbox-label"><input type="checkbox" id="tg-auto-drafts" checked /> Enviar previews com foto/vídeo da Fila de Governança para aprovação</label>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <button class="btn-primary" onclick="saveTelegramConfigAction()">💾 Salvar Config Telegram</button>
+          <button class="btn-secondary" onclick="testTelegramAction()">📨 Testar Mensagem</button>
+          <button class="btn-secondary" onclick="registerTelegramWebhookAction()">🔗 Registrar Webhook Automático</button>
+        </div>
+        <div id="tg-test-result" style="margin-top:10px; font-size:13px; color:#94a3b8;"></div>
+      </div>
     </section>
 
   </main>
@@ -1094,6 +1165,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=450"></script>
+<script src="/static/app.js?v=451"></script>
 </body>
 </html>

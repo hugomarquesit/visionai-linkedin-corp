@@ -668,7 +668,7 @@ function applyRolePermissions(role) {
   });
 
   // Esconde botões de escrita/publicação/geração na UI (backend também bloqueia com 403)
-  ['publish-post-btn', 'open-studio-btn', 'btn-generate-weekly-pack', 'btn-run-agent-audit'].forEach(id => {
+  ['publish-post-btn', 'open-studio-btn', 'send-post-approval-btn', 'btn-generate-weekly-pack', 'btn-run-agent-audit'].forEach(id => {
     const el = $(id);
     if (el) el.style.display = isReviewer ? 'none' : '';
   });
@@ -751,9 +751,9 @@ function switchTab(tab) {
   if (tab === 'org') { loadOrg(); loadBrandDNASettings(); }
   if (tab === 'calendar') { loadScheduledPosts(); restoreCachedWeeklyPack(); }
   if (tab === 'profile') loadProfile();
-  if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); loadPublishedPosts(); }
+  if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); loadGovernanceQueue(); loadPublishedPosts(); }
   if (tab === 'studio') loadAutoTopics();
-  if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); }
+  if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); loadTelegramConfig(); }
 }
 
 function switchStudio(panel) {
@@ -789,6 +789,9 @@ async function loadDashboard() {
   $('kpi-likes').textContent = formatNum(data.kpis?.total_likes_12m);
   $('kpi-comments').textContent = formatNum(data.kpis?.total_comments_12m);
   $('kpi-engagement').textContent = (data.kpis?.avg_engagement_pct ?? 0) + '%';
+  if ($('kpi-page-views')) $('kpi-page-views').textContent = formatNum(data.page_stats?.page_views ?? 0);
+  if ($('kpi-website-clicks')) $('kpi-website-clicks').textContent = `cliques no site: ${formatNum(data.page_stats?.website_clicks ?? 0)}`;
+  if ($('kpi-pending-approvals')) $('kpi-pending-approvals').textContent = formatNum(data.pipeline?.pending_approvals ?? 0);
 
   // Sidebar
   $('sidebar-org-name').textContent = data.org?.name || 'VisionAI';
@@ -1049,6 +1052,7 @@ async function publishPost() {
     text,
     visibility,
     draft,
+    target: $('post-target') ? $('post-target').value : 'organization',
     image_base64: currentGeneratedImageBase64,
     image_mime: currentGeneratedImageMime
   };
@@ -1330,7 +1334,7 @@ async function loadPublishedPosts() {
     return;
   }
 
-  container.innerHTML = posts.map(p => {
+  container.innerHTML = posts.map((p, idx) => {
     const dt = p.created_at ? new Date(p.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     const state = (p.lifecycle_state || 'PUBLISHED').toUpperCase();
     const stateColor = state === 'PUBLISHED' ? '#9EFF00' : '#f59e0b';
@@ -1348,10 +1352,13 @@ async function loadPublishedPosts() {
         <div class="draft-snippet" style="white-space:pre-wrap;">${escapeHtml(snippet)}${(p.text || '').length > 260 ? '...' : ''}</div>
         <div class="draft-actions">
           ${p.url ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" class="btn-mini primary" style="text-decoration:none;">🔗 Abrir no LinkedIn</a>` : ''}
-          ${p.urn ? `<button class="btn-mini danger" onclick="deletePublishedPost('${escapeHtml(p.urn)}')">Excluir do LinkedIn</button>` : ''}
+          ${p.urn ? `<button class="btn-mini" onclick="togglePostComments('${escapeHtml(p.urn)}', ${idx})">💬 Comentários</button>` : ''}
+          ${p.urn && currentUserRole !== 'reviewer' ? `<button class="btn-mini danger" onclick="deletePublishedPost('${escapeHtml(p.urn)}')">Excluir do LinkedIn</button>` : ''}
         </div>
+        <div id="comments-box-${idx}" class="hidden" style="margin-top:10px; padding:10px; border-radius:8px; background:rgba(2,6,23,0.6); border:1px solid rgba(148,163,184,0.18);"></div>
       </div>`;
   }).join('');
+  window._cachedPublishedPosts = posts;
 }
 
 async function deletePublishedPost(urn) {
@@ -2581,3 +2588,249 @@ async function executeGrowthAgentAction(idx) {
 window.loadGrowthAgentAudits = loadGrowthAgentAudits;
 window.runGrowthAgentAudit = runGrowthAgentAudit;
 window.executeGrowthAgentAction = executeGrowthAgentAction;
+
+// ═══════════════════════════════════════════════════════ COMMENTS INBOX, GOVERNANCE & TELEGRAM
+async function togglePostComments(urn, idx) {
+  const box = $(`comments-box-${idx}`);
+  if (!box) return;
+  if (!box.classList.contains('hidden')) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = '<div style="font-size:12px; color:#94a3b8;">Carregando comentários do LinkedIn...</div>';
+
+  const { ok, data } = await apiFetch(`/api/posts/comments?post_urn=${encodeURIComponent(urn)}`);
+  const comments = (ok && data?.comments) ? data.comments : [];
+  const isRev = currentUserRole === 'reviewer';
+
+  let listHtml = comments.length
+    ? comments.map((c, cidx) => `
+        <div style="padding:8px; border-bottom:1px solid rgba(148,163,184,0.12); font-size:12.5px; color:#e2e8f0;">
+          <div style="color:#94a3b8; font-size:11px; margin-bottom:3px;">${c.created_at ? new Date(c.created_at).toLocaleString('pt-BR') : 'Comentário'}</div>
+          <div>${escapeHtml(c.text || '')}</div>
+          ${!isRev ? `<button class="btn-mini mt-1" onclick="suggestCommentReplyAction(${idx}, ${cidx})">✦ Sugerir Resposta IA</button>` : ''}
+        </div>
+      `).join('')
+    : '<div style="font-size:12px; color:#94a3b8; margin-bottom:8px;">Nenhum comentário ainda neste post.</div>';
+
+  window[`_comments_${idx}`] = comments;
+
+  const replyForm = !isRev ? `
+    <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
+      <textarea id="reply-input-${idx}" class="textarea" rows="2" placeholder="Escreva uma resposta como VisionAI (ou clique em Sugerir Resposta IA)..."></textarea>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-mini primary" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, false)">💬 Responder como VisionAI</button>
+        <button class="btn-mini" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, true)">📤 Enviar p/ Aprovação (Telegram)</button>
+      </div>
+    </div>` : '';
+
+  box.innerHTML = listHtml + replyForm;
+}
+
+async function suggestCommentReplyAction(postIdx, commentIdx) {
+  const post = (window._cachedPublishedPosts || [])[postIdx] || {};
+  const comment = (window[`_comments_${postIdx}`] || [])[commentIdx] || {};
+  const input = $(`reply-input-${postIdx}`);
+  if (input) input.value = 'Gerando sugestão técnica com IA...';
+  const { ok, data } = await apiFetch('/api/posts/comments/suggest-reply', {
+    method: 'POST',
+    body: JSON.stringify({ post_text: post.text || '', comment_text: comment.text || '' }),
+  });
+  if (ok && data?.suggested_reply && input) {
+    input.value = data.suggested_reply;
+    showToast('Sugestão de resposta pronta para revisão!', 'success');
+  } else if (input) {
+    input.value = '';
+    showToast('Não foi possível gerar sugestão de resposta.', 'error');
+  }
+}
+
+async function sendCommentReplyAction(urn, idx, enqueueOnly) {
+  const input = $(`reply-input-${idx}`);
+  const replyText = input ? input.value.trim() : '';
+  if (!replyText) { showToast('Escreva a resposta antes de enviar.', 'warning'); return; }
+  const { ok, data } = await apiFetch('/api/posts/comments/reply', {
+    method: 'POST',
+    body: JSON.stringify({ post_urn: urn, reply_text: replyText, as_org: true, enqueue_only: Boolean(enqueueOnly) }),
+  });
+  if (ok && data?.ok) {
+    if (input) input.value = '';
+    showToast(enqueueOnly ? 'Resposta enviada para Fila de Governança / Telegram!' : 'Resposta publicada como VisionAI!', 'success');
+    if (enqueueOnly) loadGovernanceQueue();
+  } else {
+    showToast('Erro ao enviar resposta.', 'error');
+  }
+}
+
+async function loadGovernanceQueue() {
+  const listEl = $('governance-queue-list');
+  const badge = $('gov-pending-badge');
+  if (!listEl) return;
+  const { ok, data } = await apiFetch('/api/governance/queue?limit=25');
+  if (!ok) return;
+  const items = data.items || [];
+  if (badge) badge.textContent = String(data.pending_count || 0);
+  if (!items.length) {
+    listEl.innerHTML = '<div class="empty-state"><p>Nenhum item na trilha de governança ainda.</p></div>';
+    return;
+  }
+  const isRev = currentUserRole === 'reviewer';
+  listEl.innerHTML = items.map(it => {
+    const st = (it.status || 'pending').toLowerCase();
+    const color = st === 'published' ? '#9EFF00' : st === 'pending' ? '#38bdf8' : st === 'approved' ? '#a78bfa' : '#f87171';
+    const targetLbl = it.item_type === 'post_member' ? '👤 Hugo Marques' : it.item_type === 'comment_reply' ? '💬 Comentário' : '🏢 VisionAI';
+    const mediaLbl = it.has_media ? (it.media_type === 'video' ? '🎥 MP4' : '🖼️ FLUX') : '📝 Texto';
+    return `
+      <div class="draft-card" style="border-left:3px solid ${color};">
+        <div class="draft-header">
+          <span class="draft-topic">
+            <span style="font-size:10px; background:rgba(255,255,255,0.08); color:${color}; padding:2px 7px; border-radius:8px; margin-right:6px; font-weight:700; text-transform:uppercase;">${escapeHtml(st)}</span>
+            ${escapeHtml(targetLbl)} · ${escapeHtml(mediaLbl)} · ${escapeHtml(it.title || '')}
+          </span>
+          <span class="draft-date">${it.decided_by ? `via ${escapeHtml(it.decided_by)}` : (it.created_at ? new Date(it.created_at).toLocaleDateString('pt-BR') : '')}</span>
+        </div>
+        <div class="draft-snippet">${escapeHtml((it.content || '').substring(0, 200))}${(it.content || '').length > 200 ? '...' : ''}</div>
+        ${st === 'pending' && !isRev ? `
+          <div class="draft-actions">
+            <button class="btn-mini primary" onclick="decideGovernanceItem(${Number(it.id)}, 'publish')">✅ Aprovar e Publicar</button>
+            <button class="btn-mini" onclick="decideGovernanceItem(${Number(it.id)}, 'schedule')">📅 Agendar (09h)</button>
+            <button class="btn-mini danger" onclick="decideGovernanceItem(${Number(it.id)}, 'reject')">❌ Rejeitar</button>
+          </div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+async function decideGovernanceItem(id, action) {
+  if (action === 'publish' && !confirm('Confirmar aprovação e publicação imediata no LinkedIn?')) return;
+  const { ok, data } = await apiFetch(`/api/governance/queue/${id}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  });
+  if (ok && data?.ok) {
+    showToast(`Decisão registrada (${data.status})!`, 'success');
+    loadGovernanceQueue();
+    if (action === 'publish') loadPublishedPosts();
+  } else {
+    showToast(`Falha na decisão: ${data?.error || 'erro'}`, 'error');
+  }
+}
+
+async function sendStudioPostToApproval() {
+  const editable = $('gen-editable-text') ? $('gen-editable-text').value.trim() : '';
+  const content = editable || ($('gen-text-content') ? $('gen-text-content').textContent.trim() : '');
+  const topic = $('gen-topic') ? $('gen-topic').value.trim() : '';
+  if (!content) { showToast('Gere ou escreva um post antes de enviar para aprovação.', 'warning'); return; }
+  const { ok, data } = await apiFetch('/api/governance/queue', {
+    method: 'POST',
+    body: JSON.stringify({
+      item_type: 'post_org',
+      title: topic || content.split('\n')[0].substring(0, 80),
+      content,
+      media_type: currentGeneratedMediaType || 'image',
+      image_base64: currentGeneratedImageBase64 || '',
+      image_mime: currentGeneratedImageMime || 'image/jpeg',
+      source: 'studio',
+      notify_telegram: true,
+    }),
+  });
+  if (ok && data?.ok) {
+    showToast(data.telegram_notified ? 'Enviado para Fila de Governança e Telegram!' : 'Salvo na Fila de Governança (configure o Telegram em Admin & APIs para receber no celular).', 'success');
+    loadGovernanceQueue();
+  } else {
+    showToast('Erro ao enviar para fila de governança.', 'error');
+  }
+}
+
+async function sendManualPostToApproval() {
+  const content = $('post-text') ? $('post-text').value.trim() : '';
+  if (!content) { showToast('Escreva o post antes de enviar para aprovação.', 'warning'); return; }
+  const target = $('post-target') ? $('post-target').value : 'organization';
+  const { ok, data } = await apiFetch('/api/governance/queue', {
+    method: 'POST',
+    body: JSON.stringify({
+      item_type: target === 'member' ? 'post_member' : 'post_org',
+      title: content.split('\n')[0].substring(0, 80),
+      content,
+      media_type: currentGeneratedImageBase64 ? (currentGeneratedMediaType || 'image') : 'none',
+      image_base64: currentGeneratedImageBase64 || '',
+      image_mime: currentGeneratedImageMime || 'image/jpeg',
+      source: 'manual',
+      notify_telegram: true,
+    }),
+  });
+  if (ok && data?.ok) {
+    showToast(data.telegram_notified ? 'Enviado para aprovação no Telegram + Fila!' : 'Adicionado à Fila de Governança!', 'success');
+    loadGovernanceQueue();
+  } else {
+    showToast('Erro ao enviar para fila de governança.', 'error');
+  }
+}
+
+async function loadTelegramConfig() {
+  const { ok, data } = await apiFetch('/api/telegram/config');
+  if (!ok || !data?.config) return;
+  const c = data.config;
+  if ($('tg-chat-id')) $('tg-chat-id').value = c.chat_id || '';
+  if ($('tg-enabled')) $('tg-enabled').checked = Boolean(c.enabled);
+  if ($('tg-auto-audits')) $('tg-auto-audits').checked = Boolean(c.auto_notify_audits);
+  if ($('tg-auto-drafts')) $('tg-auto-drafts').checked = Boolean(c.auto_notify_drafts);
+  if ($('tg-token-status')) $('tg-token-status').textContent = c.bot_token_configured ? `Configurado (${c.bot_token_masked})` : 'Não configurado';
+  if ($('tg-status-pill')) {
+    $('tg-status-pill').textContent = c.configured ? '✅ Conectado' : 'Não configurado';
+    $('tg-status-pill').style.color = c.configured ? '#9EFF00' : '#94a3b8';
+  }
+}
+
+async function saveTelegramConfigAction() {
+  const payload = {
+    chat_id: $('tg-chat-id')?.value.trim() || '',
+    enabled: $('tg-enabled')?.checked,
+    auto_notify_audits: $('tg-auto-audits')?.checked,
+    auto_notify_drafts: $('tg-auto-drafts')?.checked,
+  };
+  const tok = $('tg-bot-token')?.value.trim();
+  if (tok) payload.bot_token = tok;
+  const { ok } = await apiFetch('/api/telegram/config', { method: 'POST', body: JSON.stringify(payload) });
+  if (ok) {
+    if ($('tg-bot-token')) $('tg-bot-token').value = '';
+    showToast('Configuração do Telegram salva com segurança!', 'success');
+    loadTelegramConfig();
+  } else {
+    showToast('Erro ao salvar configuração do Telegram.', 'error');
+  }
+}
+
+async function testTelegramAction() {
+  const resEl = $('tg-test-result');
+  if (resEl) resEl.textContent = 'Enviando mensagem de teste...';
+  const { ok, data } = await apiFetch('/api/telegram/test', { method: 'POST' });
+  if (ok && data?.ok) {
+    if (resEl) resEl.innerHTML = '<span style="color:#9EFF00;">✅ Mensagem entregue no seu Telegram!</span>';
+  } else {
+    if (resEl) resEl.innerHTML = `<span style="color:#f87171;">❌ Falha: ${escapeHtml(data?.error || 'verifique Bot Token e Chat ID')}</span>`;
+  }
+}
+
+async function registerTelegramWebhookAction() {
+  const resEl = $('tg-test-result');
+  if (resEl) resEl.textContent = 'Registrando webhook seguro...';
+  const { ok, data } = await apiFetch('/api/telegram/register-webhook', { method: 'POST' });
+  if (ok && data?.ok) {
+    if (resEl) resEl.innerHTML = `<span style="color:#9EFF00;">✅ Webhook registrado: <code>${escapeHtml(data.webhook_url || '')}</code></span>`;
+  } else {
+    if (resEl) resEl.innerHTML = `<span style="color:#f87171;">❌ Erro ao registrar webhook: ${escapeHtml(data?.error || '')}</span>`;
+  }
+}
+
+window.togglePostComments = togglePostComments;
+window.suggestCommentReplyAction = suggestCommentReplyAction;
+window.sendCommentReplyAction = sendCommentReplyAction;
+window.loadGovernanceQueue = loadGovernanceQueue;
+window.decideGovernanceItem = decideGovernanceItem;
+window.sendStudioPostToApproval = sendStudioPostToApproval;
+window.sendManualPostToApproval = sendManualPostToApproval;
+window.loadTelegramConfig = loadTelegramConfig;
+window.saveTelegramConfigAction = saveTelegramConfigAction;
+window.testTelegramAction = testTelegramAction;
+window.registerTelegramWebhookAction = registerTelegramWebhookAction;

@@ -375,6 +375,61 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
             finally:
                 database.engine, database.SessionLocal = orig_e, orig_s
 
+    def test_telegram_governor_security_and_approval_queue_lifecycle(self):
+        import tempfile
+        import database
+        import telegram_governor
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "gov_test.db")
+            env_path = os.path.join(tmpdir, ".env")
+            orig_e, orig_s = database.engine, database.SessionLocal
+            try:
+                database.engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+                database.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=database.engine)
+                database.Base.metadata.create_all(bind=database.engine)
+
+                gov = telegram_governor.TelegramGovernor(env_path=env_path)
+                gov.save_config(
+                    {"bot_token": "123456:ABCDEF_SECRET_TOKEN", "chat_id": "99887766", "webhook_secret": "sec123", "enabled": True},
+                    sync_env=True,
+                )
+                pub = gov.get_public_config()
+                self.assertTrue(pub["configured"])
+                self.assertIn("••••", pub["bot_token_masked"])
+
+                # Enqueue item (no network)
+                enq = gov.enqueue_approval(
+                    item_type="post_org",
+                    title="Teste Governança",
+                    content="Post técnico VisionAI sobre CFTV/RTSP",
+                    notify_telegram=False,
+                )
+                self.assertTrue(enq["ok"])
+                item_id = enq["id"]
+
+                # Reject unauthorized secret & unauthorized chat_id
+                r_bad_sec = gov.handle_webhook_update({"callback_query": {}}, "wrong_sec", None, None)
+                self.assertEqual(r_bad_sec.get("status"), 403)
+                r_bad_chat = gov.handle_webhook_update(
+                    {"callback_query": {"id": "1", "data": f"gov_rej:{item_id}", "message": {"chat": {"id": "111111"}}}},
+                    "sec123",
+                    None,
+                    None,
+                )
+                self.assertEqual(r_bad_chat.get("status"), 403)
+
+                # Authorized reject via web_admin
+                dec = gov.decide_item(item_id, "reject", "web_admin", None)
+                self.assertEqual(dec["status"], "rejected")
+                queue = gov.list_queue()
+                self.assertEqual(queue[0]["status"], "rejected")
+                self.assertEqual(queue[0]["decided_by"], "web_admin")
+            finally:
+                database.engine, database.SessionLocal = orig_e, orig_s
+
 
 if __name__ == "__main__":
     unittest.main()

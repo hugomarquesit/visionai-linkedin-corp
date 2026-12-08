@@ -22,6 +22,7 @@ from linkedin_corp import LinkedInCorporate
 from gemini_studio import GeminiStudio
 from llm_gateway import MODEL_CATALOG
 from growth_agent import VisionAIGrowthAgent
+from telegram_governor import TelegramGovernor
 from database import init_db, db_session, get_brand_dna_dict, DATA_DIR, PostDraft, BrandDNA, ScheduledPost
 
 load_dotenv()
@@ -108,12 +109,14 @@ async def add_security_headers_and_rate_limit(request: Request, call_next):
 li = LinkedInCorporate()
 ai = GeminiStudio()
 growth_agent = VisionAIGrowthAgent(ai.gateway, li)
+governor = TelegramGovernor()
 
 # ── Auth helpers ────────────────────────────────────────────────────────────
 REVIEWER_ALLOWED_GET_PATHS = {
     "/api/dashboard",
     "/api/analytics",
     "/api/analytics/profile",
+    "/api/analytics/page-views",
     "/api/followers",
     "/api/org",
     "/api/brand/dna",
@@ -121,7 +124,9 @@ REVIEWER_ALLOWED_GET_PATHS = {
     "/api/posts/published",
     "/api/posts/drafts",
     "/api/posts/scheduled",
+    "/api/posts/comments",
     "/api/agent/audits",
+    "/api/governance/queue",
 }
 
 def require_auth(request: Request):
@@ -150,6 +155,7 @@ class PostPayload(BaseModel):
     image_base64: Optional[str] = None
     image_mime: Optional[str] = "image/jpeg"
     media_type: Optional[str] = "image" # "image" or "video"
+    target: Optional[str] = "organization" # "organization" or "member"
 
 class RegenerateMediaPayload(BaseModel):
     revised_text: str
@@ -358,18 +364,21 @@ async def linkedin_oauth_callback(request: Request, code: Optional[str] = None, 
 @app.get("/api/dashboard")
 def dashboard(_: bool = Depends(require_auth)):
     summary = li.get_dashboard_summary()
+    summary["page_stats"] = li.get_page_statistics_last_12m()
     try:
         with db_session() as db:
             drafts_count = db.query(PostDraft).count()
-            scheduled_count = db.query(ScheduledPost).filter(ScheduledPost.status == "PENDING").count()
-            published_count = db.query(ScheduledPost).filter(ScheduledPost.status == "PUBLISHED").count()
+            scheduled_count = db.query(ScheduledPost).filter(ScheduledPost.status.in_(["PENDING", "pending"])).count()
+            published_count = db.query(ScheduledPost).filter(ScheduledPost.status.in_(["PUBLISHED", "published"])).count()
+        pending_approvals = sum(1 for it in governor.list_queue(limit=50) if it.get("status") == "pending")
         summary["pipeline"] = {
             "drafts": drafts_count,
             "scheduled": scheduled_count,
             "published": published_count,
+            "pending_approvals": pending_approvals,
         }
     except Exception:
-        summary["pipeline"] = {"drafts": 0, "scheduled": 0, "published": 0}
+        summary["pipeline"] = {"drafts": 0, "scheduled": 0, "published": 0, "pending_approvals": 0}
     summary["ai_insight"] = ai.generate_dashboard_insight(summary)
     return summary
 
@@ -483,6 +492,7 @@ def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
         except Exception as e:
             print(f"Aviso ao salvar rascunho local: {e}")
     else:
+        target = payload.target if payload.target in ("organization", "member") else "organization"
         if payload.image_base64:
             is_video = payload.media_type == "video" or (payload.image_mime and "video" in payload.image_mime)
             if is_video:
@@ -490,17 +500,19 @@ def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
                     text=payload.text,
                     video_b64=payload.image_base64,
                     video_mime=payload.image_mime or "video/mp4",
-                    visibility=payload.visibility
+                    visibility=payload.visibility,
+                    target=target,
                 )
             else:
                 result = li.create_org_post_with_image(
                     text=payload.text,
                     image_b64=payload.image_base64,
                     image_mime=payload.image_mime or "image/jpeg",
-                    visibility=payload.visibility
+                    visibility=payload.visibility,
+                    target=target,
                 )
         else:
-            result = li.create_org_post(payload.text, payload.visibility)
+            result = li.create_org_post(payload.text, payload.visibility, target=target)
     return result
 
 @app.delete("/api/posts")
@@ -766,7 +778,8 @@ def growth_agent_daily_worker():
         try:
             cfg = getattr(ai.gateway, "config", {}) or {}
             if (cfg.get("nvidia_api_key") or cfg.get("gemini_api_key")) and growth_agent.should_run_daily_audit():
-                growth_agent.run_audit(trigger="scheduled")
+                rep = growth_agent.run_audit(trigger="scheduled")
+                governor.notify_audit_report(rep)
         except Exception as e:
             print(f"[GrowthAgent] Erro no worker diário: {e}")
         time.sleep(1800)
@@ -788,7 +801,159 @@ def get_agent_audits(limit: int = 10, _: bool = Depends(require_auth)):
 
 @app.post("/api/agent/run")
 def run_agent_audit(_: bool = Depends(require_auth)):
-    return growth_agent.run_audit(trigger="manual")
+    rep = growth_agent.run_audit(trigger="manual")
+    tg = governor.notify_audit_report(rep)
+    rep["telegram_notified"] = bool(tg.get("ok"))
+    return rep
+
+
+# ── Page Views, Comments Inbox, Governance Queue & Telegram Hub ──────────────
+class CommentSuggestPayload(BaseModel):
+    post_text: Optional[str] = ""
+    comment_text: str
+
+
+class CommentReplyPayload(BaseModel):
+    post_urn: str
+    reply_text: str
+    as_org: Optional[bool] = True
+    enqueue_only: Optional[bool] = False
+
+
+class GovernanceEnqueuePayload(BaseModel):
+    item_type: Optional[str] = "post_org"  # post_org | post_member | comment_reply
+    title: Optional[str] = ""
+    content: str
+    media_type: Optional[str] = "image"
+    image_base64: Optional[str] = ""
+    image_mime: Optional[str] = "image/jpeg"
+    target_urn: Optional[str] = ""
+    source: Optional[str] = "studio"
+    quality_score: Optional[str] = ""
+    notify_telegram: Optional[bool] = True
+
+
+class GovernanceDecisionPayload(BaseModel):
+    action: str  # "publish" | "schedule" | "reject"
+
+
+class TelegramConfigPayload(BaseModel):
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+    webhook_secret: Optional[str] = None
+    enabled: Optional[bool] = None
+    auto_notify_audits: Optional[bool] = None
+    auto_notify_drafts: Optional[bool] = None
+
+
+@app.get("/api/analytics/page-views")
+def get_page_views(_: bool = Depends(require_auth)):
+    return li.get_page_statistics_last_12m()
+
+
+@app.get("/api/posts/comments")
+def get_post_comments(post_urn: str, count: int = 20, _: bool = Depends(require_auth)):
+    return li.get_post_comments(post_urn=post_urn, count=count)
+
+
+@app.post("/api/posts/comments/suggest-reply")
+def suggest_comment_reply(payload: CommentSuggestPayload, _: bool = Depends(require_auth)):
+    dna = get_brand_dna_dict()
+    prompt = (
+        f"Você é o time técnico oficial da VisionAI ({dna.get('website_url', 'https://visionai.com.br')}).\n"
+        "Escreva uma resposta curta (2 a 4 linhas), técnica, educada e sem clichê de vendas para o comentário abaixo no LinkedIn.\n"
+        f"CONTEXTO DO POST: {(payload.post_text or '')[:350]}\n"
+        f"COMENTÁRIO RECEBIDO: {payload.comment_text}\n"
+        "Responda apenas com o texto pronto da resposta em PT-BR."
+    )
+    reply = ai.gateway.generate_text(prompt, temperature=0.5, max_tokens=260, tier="fast")
+    return {"ok": True, "suggested_reply": (reply or "").strip()}
+
+
+@app.post("/api/posts/comments/reply")
+def reply_post_comment(payload: CommentReplyPayload, _: bool = Depends(require_auth)):
+    if payload.enqueue_only:
+        return governor.enqueue_approval(
+            item_type="comment_reply",
+            title=f"Resposta em {payload.post_urn[-12:]}",
+            content=payload.reply_text,
+            media_type="none",
+            target_urn=payload.post_urn,
+            source="comments_inbox",
+            notify_telegram=True,
+        )
+    return li.reply_to_post_comment(payload.post_urn, payload.reply_text, as_org=bool(payload.as_org))
+
+
+@app.get("/api/governance/queue")
+def get_governance_queue(limit: int = 30, _: bool = Depends(require_auth)):
+    items = governor.list_queue(limit=max(1, min(limit, 100)))
+    return {
+        "ok": True,
+        "pending_count": sum(1 for it in items if it.get("status") == "pending"),
+        "items": items,
+    }
+
+
+@app.post("/api/governance/queue")
+def enqueue_governance_item(payload: GovernanceEnqueuePayload, _: bool = Depends(require_auth)):
+    return governor.enqueue_approval(
+        item_type=payload.item_type or "post_org",
+        title=payload.title or (payload.content or "").split("\n")[0][:90],
+        content=payload.content,
+        media_type=payload.media_type or "image",
+        image_base64=payload.image_base64 or "",
+        image_mime=payload.image_mime or "image/jpeg",
+        target_urn=payload.target_urn or "",
+        source=payload.source or "studio",
+        quality_score=payload.quality_score or "",
+        notify_telegram=bool(payload.notify_telegram),
+    )
+
+
+@app.post("/api/governance/queue/{item_id}/decide")
+def decide_governance_item(item_id: int, payload: GovernanceDecisionPayload, _: bool = Depends(require_auth)):
+    return governor.decide_item(item_id=item_id, action=payload.action, decided_by="web_admin", li=li)
+
+
+@app.get("/api/telegram/config")
+def get_telegram_config(_: bool = Depends(require_auth)):
+    return {"ok": True, "config": governor.get_public_config()}
+
+
+@app.post("/api/telegram/config")
+def save_telegram_config(payload: TelegramConfigPayload, _: bool = Depends(require_auth)):
+    cfg = governor.save_config(payload.model_dump(exclude_none=True), sync_env=True)
+    return {"ok": True, "config": cfg}
+
+
+@app.post("/api/telegram/test")
+def test_telegram_connection(_: bool = Depends(require_auth)):
+    return governor.send_message(
+        "✅ <b>VisionAI Governança conectada!</b>\n"
+        "A partir de agora você receberá auditorias do Agente Monitor e previews com foto/vídeo para aprovação em 1 clique."
+    )
+
+
+@app.post("/api/telegram/register-webhook")
+def register_telegram_webhook(request: Request, _: bool = Depends(require_auth)):
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "corp.visionai.com.br"
+    base_url = f"{proto}://{host}"
+    return governor.register_webhook(base_url)
+
+
+@app.post("/api/telegram/webhook")
+async def telegram_webhook_endpoint(request: Request):
+    secret_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    try:
+        update = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "invalid_json"}, status_code=400)
+    res = governor.handle_webhook_update(update=update, secret_header=secret_header, li=li, ai=ai)
+    if res.get("status") == 403:
+        return JSONResponse(res, status_code=403)
+    return res
 
 
 @app.post("/api/agent/execute-action")
