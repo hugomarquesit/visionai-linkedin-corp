@@ -18,7 +18,7 @@ from typing import Optional
 import uvicorn
 from dotenv import load_dotenv
 
-from linkedin_corp import LinkedInCorporate
+from linkedin_corp import LinkedInCorporate, LinkedInPersonal
 from gemini_studio import GeminiStudio
 from llm_gateway import MODEL_CATALOG
 from growth_agent import VisionAIGrowthAgent
@@ -110,6 +110,8 @@ li = LinkedInCorporate()
 ai = GeminiStudio()
 growth_agent = VisionAIGrowthAgent(ai.gateway, li)
 governor = TelegramGovernor()
+li_personal = LinkedInPersonal()
+governor.li_personal = li_personal
 
 # ── Auth helpers ────────────────────────────────────────────────────────────
 REVIEWER_ALLOWED_GET_PATHS = {
@@ -361,6 +363,57 @@ async def linkedin_oauth_callback(request: Request, code: Optional[str] = None, 
         return RedirectResponse(url="/ai-settings?linkedin=connected")
     return RedirectResponse(url="/ai-settings?linkedin_error=exchange_failed")
 
+# ── LinkedIn PERFIL PESSOAL (App separado 245590406) ───────────────────────────────
+class PersonalLinkedInConfigPayload(BaseModel):
+    client_id: Optional[str] = None
+    client_secret: Optional[str] = None
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    api_version: Optional[str] = None
+
+
+def _linkedin_personal_redirect_uri(request: Request) -> str:
+    public_url = os.getenv("PUBLIC_URL", "").strip().rstrip("/") or "https://corp.visionai.com.br"
+    return f"{public_url}/api/linkedin/personal/oauth/callback"
+
+
+@app.get("/api/linkedin/personal/config")
+def get_linkedin_personal_config(request: Request, _: bool = Depends(require_auth)):
+    redirect_uri = _linkedin_personal_redirect_uri(request)
+    return {
+        "ok": True,
+        "config": li_personal.get_public_config(),
+        "oauth_redirect_uri": redirect_uri,
+        "oauth_authorize_url": li_personal.get_oauth_authorize_url(redirect_uri),
+        "scopes": li_personal.OAUTH_SCOPES,
+    }
+
+
+@app.post("/api/linkedin/personal/config")
+def update_linkedin_personal_config(payload: PersonalLinkedInConfigPayload, _: bool = Depends(require_auth)):
+    saved = li_personal.save_config(payload.model_dump(exclude_none=True), sync_env=True)
+    return {"ok": True, "message": "Configuração do perfil pessoal salva com segurança.", "config": saved}
+
+
+@app.post("/api/linkedin/personal/test")
+def test_linkedin_personal(_: bool = Depends(require_auth)):
+    return li_personal.test_connection()
+
+
+@app.post("/api/linkedin/personal/refresh-token")
+def refresh_linkedin_personal(_: bool = Depends(require_auth)):
+    return li_personal.refresh_access_token()
+
+
+@app.get("/api/linkedin/personal/oauth/callback")
+def linkedin_personal_oauth_callback(request: Request, code: Optional[str] = None, error: Optional[str] = None):
+    if error or not code:
+        return RedirectResponse(url=f"/ai-settings?linkedin_personal_error={error or 'missing_code'}")
+    res = li_personal.exchange_oauth_code(code, _linkedin_personal_redirect_uri(request))
+    if res.get("ok"):
+        return RedirectResponse(url="/ai-settings?linkedin_personal=connected")
+    return RedirectResponse(url="/ai-settings?linkedin_personal_error=exchange_failed")
+
 @app.get("/api/dashboard")
 def dashboard(_: bool = Depends(require_auth)):
     summary = li.get_dashboard_summary()
@@ -493,10 +546,11 @@ def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
             print(f"Aviso ao salvar rascunho local: {e}")
     else:
         target = payload.target if payload.target in ("organization", "member") else "organization"
+        client = li_personal if (target == "member" and li_personal.token) else li
         if payload.image_base64:
             is_video = payload.media_type == "video" or (payload.image_mime and "video" in payload.image_mime)
             if is_video:
-                result = li.create_org_post_with_video(
+                result = client.create_org_post_with_video(
                     text=payload.text,
                     video_b64=payload.image_base64,
                     video_mime=payload.image_mime or "video/mp4",
@@ -504,7 +558,7 @@ def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
                     target=target,
                 )
             else:
-                result = li.create_org_post_with_image(
+                result = client.create_org_post_with_image(
                     text=payload.text,
                     image_b64=payload.image_base64,
                     image_mime=payload.image_mime or "image/jpeg",
@@ -512,7 +566,7 @@ def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
                     target=target,
                 )
         else:
-            result = li.create_org_post(payload.text, payload.visibility, target=target)
+            result = client.create_org_post(payload.text, payload.visibility, target=target)
     return result
 
 @app.delete("/api/posts")

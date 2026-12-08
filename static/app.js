@@ -753,7 +753,7 @@ function switchTab(tab) {
   if (tab === 'profile') loadProfile();
   if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); loadGovernanceQueue(); loadPublishedPosts(); }
   if (tab === 'studio') loadAutoTopics();
-  if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); loadTelegramConfig(); }
+  if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); loadLinkedInPersonalConfig(); loadTelegramConfig(); }
 }
 
 function switchStudio(panel) {
@@ -2354,6 +2354,62 @@ window.loadLinkedInConfig = loadLinkedInConfig;
 window.saveLinkedInConfigAction = saveLinkedInConfigAction;
 window.testLinkedInAction = testLinkedInAction;
 window.refreshLinkedInTokenAction = refreshLinkedInTokenAction;
+
+// ═══════════════════════════════════════════════════════ LINKEDIN PERFIL PESSOAL
+async function loadLinkedInPersonalConfig() {
+  const { ok, data } = await apiFetch('/api/linkedin/personal/config');
+  if (!ok || !data?.ok) return;
+  const cfg = data.config || {};
+  if ($('lip-client-id')) $('lip-client-id').value = cfg.client_id || '';
+  if ($('lip-redirect-uri') && data.oauth_redirect_uri) $('lip-redirect-uri').textContent = data.oauth_redirect_uri;
+  if ($('lip-oauth-btn') && data.oauth_authorize_url) $('lip-oauth-btn').href = data.oauth_authorize_url;
+  const setSt = (id, on, masked) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = on ? `✅ ${masked}` : '⚠️ Não configurado';
+    el.style.color = on ? '#9EFF00' : '#f59e0b';
+  };
+  setSt('lip-secret-status', cfg.client_secret_configured, cfg.client_secret_masked);
+  setSt('lip-access-status', cfg.access_token_configured, cfg.access_token_masked);
+  const pill = $('lip-status-pill');
+  if (pill) {
+    pill.textContent = cfg.access_token_configured ? '✅ Conectado' : 'Não conectado';
+    pill.style.color = cfg.access_token_configured ? '#9EFF00' : '#94a3b8';
+  }
+  if ($('lip-person-info')) $('lip-person-info').textContent = cfg.person_urn || '—';
+}
+
+async function saveLinkedInPersonalConfigAction() {
+  const payload = {};
+  const cid = $('lip-client-id')?.value.trim();
+  const sec = $('lip-client-secret')?.value.trim();
+  if (cid) payload.client_id = cid;
+  if (sec) payload.client_secret = sec;
+  const { ok, data } = await apiFetch('/api/linkedin/personal/config', { method: 'POST', body: JSON.stringify(payload) });
+  if (ok && data?.ok) {
+    if ($('lip-client-secret')) $('lip-client-secret').value = '';
+    showToast('Credenciais do perfil pessoal salvas! Agora clique em "Conectar Perfil Pessoal (OAuth)".', 'success');
+    loadLinkedInPersonalConfig();
+  } else {
+    showToast('Erro ao salvar credenciais do perfil pessoal.', 'error');
+  }
+}
+
+async function testLinkedInPersonalAction() {
+  const out = $('lip-test-result');
+  if (out) { out.style.color = '#00E5FF'; out.textContent = '⏳ Testando conexão do perfil pessoal...'; }
+  const { ok, data } = await apiFetch('/api/linkedin/personal/test', { method: 'POST' });
+  if (ok && data?.connected) {
+    if (out) { out.style.color = '#9EFF00'; out.textContent = `✅ Conectado como ${data.person_name || '—'} (${data.email || ''}) · ${data.person_urn}`; }
+    loadLinkedInPersonalConfig();
+  } else {
+    if (out) { out.style.color = '#f87171'; out.textContent = `❌ ${data?.error || 'Falha na conexão'}`; }
+  }
+}
+
+window.loadLinkedInPersonalConfig = loadLinkedInPersonalConfig;
+window.saveLinkedInPersonalConfigAction = saveLinkedInPersonalConfigAction;
+window.testLinkedInPersonalAction = testLinkedInPersonalAction;
 
 // ═══════════════════════════════════════════════════════ MARKETING ATIVO (WEEKLY PACK)
 let cachedWeeklyPack = [];

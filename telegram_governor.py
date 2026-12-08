@@ -374,6 +374,9 @@ class TelegramGovernor:
                     res = li.reply_to_post_comment(item.target_urn, item.content, as_org=True)
                 else:
                     target = "member" if item.item_type == "post_member" else "organization"
+                    personal = getattr(self, "li_personal", None)
+                    if target == "member" and personal is not None and getattr(personal, "token", ""):
+                        li = personal
                     if item.image_base64:
                         if item.media_type == "video" or "video" in (item.image_mime or ""):
                             res = li.create_org_post_with_video(

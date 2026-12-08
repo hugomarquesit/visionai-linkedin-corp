@@ -176,6 +176,19 @@ class AgentAuditReport(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class PersonalLinkedInConfig(Base):
+    __tablename__ = "linkedin_personal_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(String, default="")
+    client_secret = Column(Text, default="")
+    access_token = Column(Text, default="")
+    refresh_token = Column(Text, default="")
+    person_urn = Column(String, default="")
+    api_version = Column(String, default="202604")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
 class TelegramConfig(Base):
     __tablename__ = "telegram_config"
 

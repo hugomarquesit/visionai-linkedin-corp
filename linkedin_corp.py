@@ -22,6 +22,11 @@ class LinkedInCorporate:
     auto-refresh de access_token em 401 e fluxo OAuth 2.0.
     """
 
+    CONFIG_MODEL_NAME = "LinkedInConfig"
+    ENV_PREFIX = "LINKEDIN_"
+    OAUTH_SCOPES = LI_OAUTH_SCOPES
+    DEFAULT_CLIENT_ID = "77ow1venbjuuqo"
+
     def __init__(self, env_path: Optional[str] = None):
         from database import DATA_DIR
         self.env_path = env_path or os.path.join(DATA_DIR, ".env")
@@ -48,50 +53,55 @@ class LinkedInCorporate:
     def reload_config(self) -> Dict[str, Any]:
         from llm_gateway import sanitize_key
         db_vals: Dict[str, str] = {}
+        p = self.ENV_PREFIX
         try:
-            from database import LinkedInConfig, db_session
-            with db_session() as db:
-                row = db.query(LinkedInConfig).first()
+            import database as _dbm
+            model = getattr(_dbm, self.CONFIG_MODEL_NAME)
+            with _dbm.db_session() as db:
+                row = db.query(model).first()
                 if row:
                     db_vals = {
                         "client_id": row.client_id or "",
                         "client_secret": row.client_secret or "",
                         "access_token": row.access_token or "",
                         "refresh_token": row.refresh_token or "",
-                        "org_id": row.org_id or "",
+                        "org_id": getattr(row, "org_id", "") or "",
                         "person_urn": row.person_urn or "",
                         "api_version": row.api_version or "",
                     }
         except Exception as e:
             print(f"Aviso ao carregar LinkedInConfig do DB: {e}")
 
-        self.client_id = sanitize_key(db_vals.get("client_id") or os.getenv("LINKEDIN_CLIENT_ID") or "77ow1venbjuuqo")
-        self.client_secret = sanitize_key(db_vals.get("client_secret") or os.getenv("LINKEDIN_CLIENT_SECRET") or "")
-        self.token = sanitize_key(db_vals.get("access_token") or os.getenv("LINKEDIN_ACCESS_TOKEN") or "")
-        self.refresh_token = sanitize_key(db_vals.get("refresh_token") or os.getenv("LINKEDIN_REFRESH_TOKEN") or "")
+        self.client_id = sanitize_key(db_vals.get("client_id") or os.getenv(f"{p}CLIENT_ID") or self.DEFAULT_CLIENT_ID)
+        self.client_secret = sanitize_key(db_vals.get("client_secret") or os.getenv(f"{p}CLIENT_SECRET") or "")
+        self.token = sanitize_key(db_vals.get("access_token") or os.getenv(f"{p}ACCESS_TOKEN") or "")
+        self.refresh_token = sanitize_key(db_vals.get("refresh_token") or os.getenv(f"{p}REFRESH_TOKEN") or "")
         self.org_id = sanitize_key(db_vals.get("org_id") or os.getenv("LINKEDIN_ORG_ID") or "106355456")
-        self.person_urn = sanitize_key(db_vals.get("person_urn") or os.getenv("LINKEDIN_PERSON_URN") or "urn:li:person:7y8dp014B6")
-        self.api_version = sanitize_key(db_vals.get("api_version") or os.getenv("LINKEDIN_API_VERSION") or "202604")
+        self.person_urn = sanitize_key(db_vals.get("person_urn") or os.getenv(f"{p}PERSON_URN") or os.getenv("LINKEDIN_PERSON_URN") or "urn:li:person:7y8dp014B6")
+        self.api_version = sanitize_key(db_vals.get("api_version") or os.getenv(f"{p}API_VERSION") or os.getenv("LINKEDIN_API_VERSION") or "202604")
         self._rebuild_headers()
         return self.get_public_config()
 
     def save_config(self, updates: Dict[str, Any], sync_env: bool = True) -> Dict[str, Any]:
-        from database import LinkedInConfig, db_session
+        import database as _dbm
         from llm_gateway import sanitize_key, update_env_file
 
+        model = getattr(_dbm, self.CONFIG_MODEL_NAME)
+        p = self.ENV_PREFIX
         env_updates: Dict[str, str] = {}
-        with db_session() as db:
-            row = db.query(LinkedInConfig).first()
+        with _dbm.db_session() as db:
+            row = db.query(model).first()
             if not row:
-                row = LinkedInConfig()
+                row = model()
                 db.add(row)
 
             plain_fields = {
-                "client_id": "LINKEDIN_CLIENT_ID",
-                "org_id": "LINKEDIN_ORG_ID",
-                "person_urn": "LINKEDIN_PERSON_URN",
-                "api_version": "LINKEDIN_API_VERSION",
+                "client_id": f"{p}CLIENT_ID",
+                "person_urn": f"{p}PERSON_URN",
+                "api_version": f"{p}API_VERSION",
             }
+            if hasattr(row, "org_id"):
+                plain_fields["org_id"] = "LINKEDIN_ORG_ID"
             for field, env_key in plain_fields.items():
                 if updates.get(field):
                     clean = sanitize_key(str(updates[field]), env_key)
@@ -100,9 +110,9 @@ class LinkedInCorporate:
                     os.environ[env_key] = clean
 
             secret_fields = {
-                "client_secret": "LINKEDIN_CLIENT_SECRET",
-                "access_token": "LINKEDIN_ACCESS_TOKEN",
-                "refresh_token": "LINKEDIN_REFRESH_TOKEN",
+                "client_secret": f"{p}CLIENT_SECRET",
+                "access_token": f"{p}ACCESS_TOKEN",
+                "refresh_token": f"{p}REFRESH_TOKEN",
             }
             for field, env_key in secret_fields.items():
                 val = updates.get(field)
@@ -142,7 +152,7 @@ class LinkedInCorporate:
                 "response_type": "code",
                 "client_id": self.client_id,
                 "redirect_uri": redirect_uri,
-                "scope": LI_OAUTH_SCOPES,
+                "scope": self.OAUTH_SCOPES,
             }
         )
         return f"https://www.linkedin.com/oauth/v2/authorization?{params}"
@@ -753,11 +763,11 @@ class LinkedInCorporate:
         """Retorna visitas à página VisionAI e cliques no botão do site (visionai.com.br)."""
         encoded_org = urllib.parse.quote(self.org_urn, safe="")
         res = self._get(
-            f"/rest/organizationalEntityPageStatistics?q=organization&organization={encoded_org}"
+            f"/rest/organizationPageStatistics?q=organization&organization={encoded_org}"
         )
         if not res.get("ok"):
             res = self._get_legacy_v2(
-                "/v2/organizationalEntityPageStatistics",
+                "/v2/organizationPageStatistics",
                 params={"q": "organization", "organization": self.org_urn},
             )
         if not res.get("ok"):
@@ -1012,4 +1022,66 @@ class LinkedInCorporate:
                 "share_stats_status": stats.get("status"),
                 "share_stats_error": (stats.get("error") or "")[:240] if not stats.get("ok") else "",
             },
+        }
+
+
+class LinkedInPersonal(LinkedInCorporate):
+    """
+    Cliente LinkedIn para o PERFIL PESSOAL (App Hugo_Marques_app 245590406).
+    Configuração isolada (tabela linkedin_personal_config + LINKEDIN_PERSONAL_*),
+    escopos mínimos: openid profile email w_member_social.
+    """
+
+    CONFIG_MODEL_NAME = "PersonalLinkedInConfig"
+    ENV_PREFIX = "LINKEDIN_PERSONAL_"
+    OAUTH_SCOPES = "openid profile email w_member_social"
+    DEFAULT_CLIENT_ID = "77ui5kjw4f7t96"
+
+    def get_userinfo(self) -> dict:
+        """OpenID Connect userinfo (nome, foto, e-mail e sub -> person URN)."""
+        try:
+            r = requests.get(
+                f"{LI_BASE}/v2/userinfo",
+                headers={"Authorization": f"Bearer {self.token}"},
+                timeout=15,
+            )
+            if r.status_code == 200:
+                return {"ok": True, "data": r.json()}
+            return {"ok": False, "status": r.status_code, "error": r.text[:240]}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def _sync_person_urn(self) -> None:
+        info = self.get_userinfo()
+        sub = (info.get("data") or {}).get("sub") if info.get("ok") else ""
+        if sub:
+            urn = f"urn:li:person:{sub}"
+            if urn != self.person_urn:
+                self.save_config({"person_urn": urn}, sync_env=True)
+
+    def exchange_oauth_code(self, code: str, redirect_uri: str) -> dict:
+        res = super().exchange_oauth_code(code, redirect_uri)
+        if res.get("ok"):
+            self._sync_person_urn()
+            res["config"] = self.get_public_config()
+        return res
+
+    def test_connection(self) -> dict:
+        if not self.token:
+            return {"ok": False, "connected": False, "error": "Perfil pessoal ainda não conectado via OAuth."}
+        info = self.get_userinfo()
+        if not info.get("ok"):
+            return {"ok": False, "connected": False, "error": info.get("error") or "Token inválido ou expirado."}
+        data = info["data"]
+        if data.get("sub") and f"urn:li:person:{data['sub']}" != self.person_urn:
+            self._sync_person_urn()
+        return {
+            "ok": True,
+            "connected": True,
+            "person_name": data.get("name", ""),
+            "email": data.get("email", ""),
+            "picture": data.get("picture", ""),
+            "person_urn": self.person_urn,
+            "api_version": self.api_version,
+            "error": "",
         }

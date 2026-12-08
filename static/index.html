@@ -1118,6 +1118,50 @@
       </div>
 
       <!-- Governança & Aprovação via Telegram -->
+      <div class="card mt-4" style="border-left:4px solid #a78bfa;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 class="card-title" style="margin-bottom:4px;">👤 Perfil Pessoal LinkedIn (Hugo Marques)</h3>
+            <p style="font-size:12.5px; color:#94a3b8; margin:0;">App separado <b>Hugo_Marques_app</b> (245590406) com escopos mínimos <code>openid profile email w_member_social</code>. Usado somente quando o destino do post for “Perfil Hugo Marques”.</p>
+          </div>
+          <span id="lip-status-pill" class="chip-badge" style="font-size:11px; padding:4px 10px; border-radius:10px; background:rgba(148,163,184,0.15); color:#94a3b8;">Não conectado</span>
+        </div>
+        <div class="two-col-layout">
+          <div>
+            <div class="field-group">
+              <label>LINKEDIN_PERSONAL_CLIENT_ID</label>
+              <input type="text" id="lip-client-id" class="input-field" placeholder="77ui5kjw4f7t96" />
+            </div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>LINKEDIN_PERSONAL_CLIENT_SECRET</span>
+                <span id="lip-secret-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <input type="password" id="lip-client-secret" class="input-field" placeholder="Cole o Primary Client Secret (fica mascarado)" autocomplete="new-password" />
+            </div>
+          </div>
+          <div>
+            <div class="field-group">
+              <label style="display:flex; justify-content:space-between;">
+                <span>Access Token (via OAuth)</span>
+                <span id="lip-access-status" style="font-size:11px; font-weight:700; color:#94a3b8;">—</span>
+              </label>
+              <div id="lip-person-info" style="font-size:12.5px; color:#cbd5e1; padding:8px 0;">—</div>
+            </div>
+            <div class="field-group" style="font-size:12px; color:#94a3b8;">
+              Redirect URI (já cadastrado no app): <code id="lip-redirect-uri">https://corp.visionai.com.br/api/linkedin/personal/oauth/callback</code>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <button class="btn-primary" onclick="saveLinkedInPersonalConfigAction()">💾 Salvar Credenciais</button>
+          <a id="lip-oauth-btn" href="#" class="btn-secondary" style="text-decoration:none; display:inline-flex; align-items:center;">🔗 Conectar Perfil Pessoal (OAuth)</a>
+          <button class="btn-secondary" onclick="testLinkedInPersonalAction()">⚡ Testar Conexão</button>
+        </div>
+        <div id="lip-test-result" style="margin-top:10px; font-size:13px; color:#94a3b8;"></div>
+      </div>
+
+      <!-- Governança & Aprovação via Telegram -->
       <div class="card mt-4" style="border-left:4px solid #38bdf8;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
@@ -1165,6 +1209,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=451"></script>
+<script src="/static/app.js?v=452"></script>
 </body>
 </html>
