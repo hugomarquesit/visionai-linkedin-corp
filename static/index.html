@@ -511,7 +511,11 @@
             </div>
 
             <!-- Action Buttons: Publicar, Agendar, Re-gerar Mídia -->
-            <div id="gen-actions" class="btn-group mt-3 hidden" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+            <div id="gen-actions" class="btn-group mt-3 hidden" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:16px;">
+              <select id="gen-publish-target" class="select-field" style="min-width:220px; border-color:#a78bfa; font-weight:700;">
+                <option value="organization">🏢 Destino: Página VisionAI</option>
+                <option value="member">👤 Destino: Perfil Hugo Marques</option>
+              </select>
               <button class="btn btn-primary" id="btn-publish-now" onclick="publishGeneratedPost()" style="flex:1; min-width:200px; padding:12px; font-weight:700; font-size:14px; background:linear-gradient(135deg, #00E5FF, #0088FF); color:#fff; border:none; border-radius:8px; cursor:pointer;">
                 🚀 Publicar Agora no LinkedIn
               </button>
@@ -1209,6 +1213,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=452"></script>
+<script src="/static/app.js?v=453"></script>
 </body>
 </html>

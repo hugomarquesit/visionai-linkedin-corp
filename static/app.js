@@ -1560,12 +1560,19 @@ async function publishGeneratedPost() {
     btn.innerHTML = '⏳ Publicando no LinkedIn...';
   }
 
-  showToast('Enviando publicação para a página oficial da VisionAI no LinkedIn...', 'info');
+  const publishTarget = $('gen-publish-target') ? $('gen-publish-target').value : 'organization';
+  showToast(
+    publishTarget === 'member'
+      ? 'Enviando publicação para o perfil pessoal Hugo Marques no LinkedIn...'
+      : 'Enviando publicação para a página oficial da VisionAI no LinkedIn...',
+    'info'
+  );
 
   const payload = {
     text: text,
     visibility: "PUBLIC",
     draft: false,
+    target: publishTarget,
     image_base64: currentGeneratedImageBase64,
     image_mime: currentGeneratedImageMime || "image/jpeg"
   };
@@ -2674,10 +2681,11 @@ async function togglePostComments(urn, idx) {
 
   const replyForm = !isRev ? `
     <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
-      <textarea id="reply-input-${idx}" class="textarea" rows="2" placeholder="Escreva uma resposta como VisionAI (ou clique em Sugerir Resposta IA)..."></textarea>
+      <textarea id="reply-input-${idx}" class="textarea" rows="2" placeholder="Escreva uma resposta como VisionAI ou Hugo Marques (ou clique em Sugerir Resposta IA)..."></textarea>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn-mini primary" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, false)">💬 Responder como VisionAI</button>
-        <button class="btn-mini" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, true)">📤 Enviar p/ Aprovação (Telegram)</button>
+        <button class="btn-mini primary" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, false, true)">🏢 Responder como VisionAI</button>
+        <button class="btn-mini" style="border-color:#a78bfa; color:#c4b5fd;" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, false, false)">👤 Comentar como Hugo Marques</button>
+        <button class="btn-mini" onclick="sendCommentReplyAction('${escapeHtml(urn)}', ${idx}, true, true)">📤 Enviar p/ Aprovação (Telegram)</button>
       </div>
     </div>` : '';
 
@@ -2702,17 +2710,22 @@ async function suggestCommentReplyAction(postIdx, commentIdx) {
   }
 }
 
-async function sendCommentReplyAction(urn, idx, enqueueOnly) {
+async function sendCommentReplyAction(urn, idx, enqueueOnly, asOrg = true) {
   const input = $(`reply-input-${idx}`);
   const replyText = input ? input.value.trim() : '';
   if (!replyText) { showToast('Escreva a resposta antes de enviar.', 'warning'); return; }
   const { ok, data } = await apiFetch('/api/posts/comments/reply', {
     method: 'POST',
-    body: JSON.stringify({ post_urn: urn, reply_text: replyText, as_org: true, enqueue_only: Boolean(enqueueOnly) }),
+    body: JSON.stringify({ post_urn: urn, reply_text: replyText, as_org: Boolean(asOrg), enqueue_only: Boolean(enqueueOnly) }),
   });
   if (ok && data?.ok) {
     if (input) input.value = '';
-    showToast(enqueueOnly ? 'Resposta enviada para Fila de Governança / Telegram!' : 'Resposta publicada como VisionAI!', 'success');
+    showToast(
+      enqueueOnly
+        ? 'Resposta enviada para Fila de Governança / Telegram!'
+        : (asOrg ? 'Resposta publicada como VisionAI!' : 'Comentário publicado como Hugo Marques!'),
+      'success'
+    );
     if (enqueueOnly) loadGovernanceQueue();
   } else {
     showToast('Erro ao enviar resposta.', 'error');
@@ -2776,11 +2789,12 @@ async function sendStudioPostToApproval() {
   const editable = $('gen-editable-text') ? $('gen-editable-text').value.trim() : '';
   const content = editable || ($('gen-text-content') ? $('gen-text-content').textContent.trim() : '');
   const topic = $('gen-topic') ? $('gen-topic').value.trim() : '';
+  const publishTarget = $('gen-publish-target') ? $('gen-publish-target').value : 'organization';
   if (!content) { showToast('Gere ou escreva um post antes de enviar para aprovação.', 'warning'); return; }
   const { ok, data } = await apiFetch('/api/governance/queue', {
     method: 'POST',
     body: JSON.stringify({
-      item_type: 'post_org',
+      item_type: publishTarget === 'member' ? 'post_member' : 'post_org',
       title: topic || content.split('\n')[0].substring(0, 80),
       content,
       media_type: currentGeneratedMediaType || 'image',

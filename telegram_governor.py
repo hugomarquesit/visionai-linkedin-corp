@@ -226,8 +226,9 @@ class TelegramGovernor:
             title = (act.get("title") or "").replace("<", "&lt;").replace(">", "&gt;")
             lines.append(f"{idx + 1}. <b>{title}</b> ({act.get('priority', 'media')})")
             keyboard.append([
-                {"text": f"🖼️ Gerar Foto #{idx + 1}", "callback_data": f"agent_gen:{audit_id}:{idx}:image"},
-                {"text": f"🎥 Gerar Vídeo #{idx + 1}", "callback_data": f"agent_gen:{audit_id}:{idx}:video"},
+                {"text": f"🏢 Foto #{idx + 1}", "callback_data": f"agent_gen:{audit_id}:{idx}:image:org"},
+                {"text": f"🎥 Vídeo #{idx + 1}", "callback_data": f"agent_gen:{audit_id}:{idx}:video:org"},
+                {"text": f"👤 Hugo #{idx + 1}", "callback_data": f"agent_gen:{audit_id}:{idx}:image:member"},
             ])
 
         return self.send_message("\n".join(lines), reply_markup={"inline_keyboard": keyboard})
@@ -455,6 +456,8 @@ class TelegramGovernor:
             audit_id = int(parts[1])
             act_idx = int(parts[2])
             media_type = parts[3] if len(parts) > 3 else "image"
+            dest = parts[4] if len(parts) > 4 else "org"
+            is_member = dest == "member"
 
             action_obj = None
             with db_session() as db:
@@ -468,8 +471,9 @@ class TelegramGovernor:
                 self.send_message("⚠️ Ação do agente não encontrada.")
                 return {"ok": False, "error": "action_not_found"}
 
+            dest_label = "👤 Perfil Hugo Marques" if is_member else "🏢 Página VisionAI"
             self.send_message(
-                f"⏳ Gerando post + {'vídeo MP4' if media_type == 'video' else 'foto FLUX'} para: <b>{action_obj.get('title', '')}</b>..."
+                f"⏳ Gerando post ({dest_label}) + {'vídeo MP4' if media_type == 'video' else 'foto FLUX'} para: <b>{action_obj.get('title', '')}</b>..."
             )
             obj = action_obj.get("suggested_objective") or "engenharia_campo"
             res = ai.generate_post(
@@ -477,7 +481,7 @@ class TelegramGovernor:
                 format_type="insight",
                 tone="desmistificacao",
                 media_type=media_type,
-                voice_mode="corporate",
+                voice_mode="founder" if is_member else "corporate",
                 content_objective=obj,
                 web_research=False,
                 overlay_style="photo_pure",
@@ -487,7 +491,7 @@ class TelegramGovernor:
             try:
                 with db_session() as db:
                     db.add(PostDraft(
-                        topic=f"[Telegram/Agente] {(action_obj.get('title') or '')[:90]}",
+                        topic=f"[Telegram/{'Hugo' if is_member else 'VisionAI'}] {(action_obj.get('title') or '')[:85]}",
                         format_type="agent_action",
                         tone=obj,
                         post_text=res.get("content", ""),
@@ -500,7 +504,7 @@ class TelegramGovernor:
                 pass
 
             return self.enqueue_approval(
-                item_type="post_org",
+                item_type="post_member" if is_member else "post_org",
                 title=action_obj.get("title") or "Post do Agente Monitor",
                 content=res.get("content", ""),
                 media_type=res.get("media_type", "image"),
