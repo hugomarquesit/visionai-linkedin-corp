@@ -140,6 +140,10 @@ function renderTrendsList(trends) {
 
   container.innerHTML = trends.map((t, idx) => {
     const isPaper = (t.category || '').toUpperCase().includes('PAPER') || (t.source_url || '').includes('arxiv.org') || (t.source_url || '').includes('huggingface.co');
+    const isHN = t.source_type === 'debate_tecnico';
+    const typeIcon = isPaper ? '📚 Paper' : (isHN ? '🔥 Debate Técnico' : '📰 Imprensa');
+    const typeBg = isPaper ? 'rgba(245,158,11,0.16)' : (isHN ? 'rgba(249,115,22,0.18)' : 'rgba(56,189,248,0.14)');
+    const typeColor = isPaper ? '#fbbf24' : (isHN ? '#fb923c' : '#38bdf8');
     const sourceBadge = t.source_name || (isPaper ? 'HuggingFace / ArXiv' : 'Fonte Web');
     const pubDate = t.published_at ? ` · ${escapeHtml(t.published_at)}` : '';
     return `
@@ -162,7 +166,7 @@ function renderTrendsList(trends) {
           </details>
         ` : ''}
 
-        ${t.source_url ? `<div style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span style="font-size:11px; background:rgba(56,189,248,0.14); color:#38bdf8; padding:2px 8px; border-radius:8px; font-weight:700;">📰 ${escapeHtml(sourceBadge)}${pubDate}</span><a href="${escapeHtml(t.source_url)}" target="_blank" rel="noopener" style="color:#00E5FF; text-decoration:underline; font-size:12px; font-weight:600;">🔗 Abrir fonte original ↗</a></div>` : ''}
+        ${t.source_url ? `<div style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span style="font-size:11px; background:${typeBg}; color:${typeColor}; padding:2px 8px; border-radius:8px; font-weight:700;">${typeIcon} · ${escapeHtml(sourceBadge)}${pubDate}</span><a href="${escapeHtml(t.source_url)}" target="_blank" rel="noopener" style="color:#00E5FF; text-decoration:underline; font-size:12px; font-weight:600;">🔗 Abrir fonte original ↗</a></div>` : ''}
       </div>
       <div style="font-size:12px; color:#9EFF00; font-weight:600; background:rgba(2,6,23,0.6); padding:8px; border-radius:6px; border:1px solid rgba(158,255,0,0.2);">💡 Impacto B2B: ${escapeHtml(t.impact_b2b || '')}</div>
     </div>`;
@@ -1508,6 +1512,7 @@ async function generatePost() {
   const webResearch = $('gen-web-research') ? $('gen-web-research').checked : false;
   const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'photo_pure';
   const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
+  const aspectRatio = $('gen-aspect-ratio') ? $('gen-aspect-ratio').value : '4:5';
 
   if (!topic) { showToast('Insira um tema para gerar o post', 'error'); return; }
 
@@ -1537,6 +1542,7 @@ async function generatePost() {
         web_research: webResearch,
         overlay_style: overlayStyle,
         art_style: artStyle,
+        aspect_ratio: aspectRatio,
         source_url: (typeof currentSourceUrl !== 'undefined' && currentSourceUrl) ? currentSourceUrl : ''
       }),
     });
@@ -1679,6 +1685,8 @@ async function regenerateMediaFromText() {
   const objective = $('gen-content-objective') ? $('gen-content-objective').value : '';
   const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'photo_pure';
   const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
+  const aspectRatio = $('gen-aspect-ratio') ? $('gen-aspect-ratio').value : '4:5';
+  const voiceMode = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
 
   const btn = $('regenerate-media-btn');
   if (btn) {
@@ -1694,6 +1702,8 @@ async function regenerateMediaFromText() {
         media_type: currentMediaMode,
         overlay_style: overlayStyle,
         art_style: artStyle,
+        aspect_ratio: aspectRatio,
+        voice_mode: voiceMode,
         topic: topic,
         tone: tone,
         content_objective: objective

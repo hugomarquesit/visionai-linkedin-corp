@@ -159,11 +159,13 @@ class GeminiStudio:
         pt_title: str,
         category: str = "Edge local · RTSP",
         overlay_style: str = "photo_pure",
+        aspect_ratio: str = "4:5",
+        voice_mode: str = "corporate",
     ) -> Tuple[str, str, str]:
         dna = get_brand_dna_dict()
         clean_prompt = prompt.replace("\n", " ").strip()
         anti_slop_visual = (
-            ", authentic documentary editorial photography, natural lighting, 35mm lens, "
+            ", authentic documentary editorial photography, natural lighting, 50mm lens, "
             "NO cyberpunk, NO neon glow, NO glowing brains, NO sci-fi robots, NO holographic HUD, "
             "NO text, NO letters, NO words, NO logos, NO watermarks"
         )
@@ -172,7 +174,16 @@ class GeminiStudio:
 
         img_bytes, used_model = self.gateway.generate_image_bytes(clean_prompt)
         if img_bytes:
-            b64, mime = composite_creative(img_bytes, pt_headline=pt_title, brand_dna=dna, category=category, overlay_style=overlay_style)
+            footer = "Hugo Marques · Founder VisionAI" if voice_mode == "founder" else None
+            b64, mime = composite_creative(
+                img_bytes,
+                pt_headline=pt_title,
+                brand_dna=dna,
+                category=category,
+                overlay_style=overlay_style,
+                aspect_ratio=aspect_ratio,
+                brand_footer=footer,
+            )
             return b64, mime, used_model
 
         return generate_svg_banner(pt_title, brand_dna=dna, category=category), "image/svg+xml", "svg-fallback"
@@ -265,6 +276,7 @@ class GeminiStudio:
         overlay_style: str = "photo_pure",
         art_style: str = "auto",
         source_url: str = "",
+        aspect_ratio: str = "4:5",
     ) -> dict:
         target_link = (source_url or "").strip() or extract_first_url(topic)
         live_context = ""
@@ -310,7 +322,11 @@ class GeminiStudio:
         image_b64, image_mime, used_img_model = ("", "image/jpeg", "")
         if media_type != "none":
             image_b64, image_mime, used_img_model = self._generate_visual(
-                image_prompt, pt_title=headline, overlay_style=overlay_style
+                image_prompt,
+                pt_title=headline,
+                overlay_style=overlay_style,
+                aspect_ratio=aspect_ratio,
+                voice_mode=voice_mode,
             )
             if media_type == "video" and image_b64:
                 from media_renderer import render_editorial_motion_video
@@ -440,11 +456,17 @@ class GeminiStudio:
         topic: str = "",
         tone: str = "visionario",
         content_objective: str = "corporativo_sales",
+        aspect_ratio: str = "4:5",
+        voice_mode: str = "corporate",
     ) -> dict:
         headline = topic or (revised_text.strip().split("\n")[0][:85] if revised_text else "VisionAI Insights")
         image_prompt = self._build_visual_prompt(headline, revised_text, art_style=art_style)
         image_b64, image_mime, used_img_model = self._generate_visual(
-            image_prompt, pt_title=headline, overlay_style=overlay_style
+            image_prompt,
+            pt_title=headline,
+            overlay_style=overlay_style,
+            aspect_ratio=aspect_ratio,
+            voice_mode=voice_mode,
         )
         if media_type == "video" and image_b64:
             from media_renderer import render_editorial_motion_video
@@ -638,6 +660,8 @@ class GeminiStudio:
                     "suggested_topic": str(item.get("suggested_topic") or item.get("title", "")),
                     "source_url": src_url,
                     "source_name": src_name,
+                    "source_type": (art or {}).get("source_type", "imprensa"),
+                    "direct_url": bool((art or {}).get("direct_url", False)),
                     "published_at": pub_at,
                 })
 
@@ -647,11 +671,13 @@ class GeminiStudio:
                     result_items.append({
                         "title": art["title"],
                         "category": clean_query or "Notícias Web",
-                        "summary": f"Notícia publicada por {art.get('source_name', 'Web')} ({art.get('published_at', 'recente')}).",
+                        "summary": art.get("snippet") or f"Notícia publicada por {art.get('source_name', 'Web')} ({art.get('published_at', 'recente')}).",
                         "impact_b2b": f"Tendência relevante de mercado sobre {search_term} para debate executivo no LinkedIn.",
                         "suggested_topic": f"Análise executiva: {art['title']}",
                         "source_url": art["url"],
                         "source_name": art.get("source_name", "Web News"),
+                        "source_type": art.get("source_type", "imprensa"),
+                        "direct_url": bool(art.get("direct_url", False)),
                         "published_at": art.get("published_at", ""),
                     })
 

@@ -142,25 +142,53 @@ def generate_svg_banner(title: str, brand_dna: dict, category: str = "Engenharia
     return base64.b64encode(svg_code.encode("utf-8")).decode("utf-8")
 
 
+ASPECT_DIMENSIONS = {
+    "4:5": (1080, 1350),
+    "1:1": (1080, 1080),
+    "16:9": (1200, 675),
+}
+
+
+def _fit_aspect_ratio(img: Image.Image, aspect_ratio: str = "4:5") -> Image.Image:
+    """Center-crops and resizes an image cleanly to the target LinkedIn aspect ratio without distortion."""
+    target_w, target_h = ASPECT_DIMENSIONS.get(aspect_ratio or "4:5", (1080, 1350))
+    src_w, src_h = img.size
+    if src_w <= 0 or src_h <= 0:
+        return img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    src_ratio = src_w / src_h
+    tgt_ratio = target_w / target_h
+    if src_ratio > tgt_ratio:
+        new_w = int(src_h * tgt_ratio)
+        left = max(0, (src_w - new_w) // 2)
+        img = img.crop((left, 0, left + new_w, src_h))
+    else:
+        new_h = int(src_w / tgt_ratio)
+        top = max(0, (src_h - new_h) // 2)
+        img = img.crop((0, top, src_w, top + new_h))
+    return img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+
 def composite_creative(
     raw_img_bytes: bytes,
     pt_headline: str,
     brand_dna: dict,
     category: str = "Edge local / RTSP",
     overlay_style: str = "photo_pure",
+    aspect_ratio: str = "4:5",
+    brand_footer: Optional[str] = None,
 ) -> Tuple[str, str]:
     """
-    Applies VisionAI framing discipline:
+    Applies VisionAI framing discipline + LinkedIn optimal aspect ratio (4:5, 1:1, 16:9):
     - photo_pure (default): clean edge-to-edge documentary photography (zero text overlays).
-    - edge_cctv_badge: clean raw photo + single sober dark top-left status pill (#0D1117 + #9EFF00 dot), matching visionai.com.br Hero.
-    - editorial_card / editorial_magazine / ad_banner: crisp Swiss-industrial bottom footer bar, no neon glow.
+    - edge_cctv_badge: clean raw photo + single sober dark top-left status pill (#0D1117 + #9EFF00 dot).
+    - editorial_card: crisp Swiss-industrial bottom footer bar, adapting signature for VisionAI vs Hugo Marques.
     """
     if overlay_style == "photo_pure":
         try:
-            img = Image.open(io.BytesIO(raw_img_bytes))
-            img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+            img = Image.open(io.BytesIO(raw_img_bytes)).convert("RGB")
+            img = _fit_aspect_ratio(img, aspect_ratio=aspect_ratio)
             out = io.BytesIO()
-            img.convert("RGB").save(out, format="JPEG", quality=88)
+            img.save(out, format="JPEG", quality=90)
             return base64.b64encode(out.getvalue()).decode("utf-8"), "image/jpeg"
         except Exception:
             return base64.b64encode(raw_img_bytes).decode("utf-8"), "image/jpeg"
@@ -168,7 +196,8 @@ def composite_creative(
     try:
         import cairosvg
 
-        bg = Image.open(io.BytesIO(raw_img_bytes)).convert("RGB").resize((1200, 675), Image.Resampling.LANCZOS)
+        bg = _fit_aspect_ratio(Image.open(io.BytesIO(raw_img_bytes)).convert("RGB"), aspect_ratio=aspect_ratio)
+        w, h = bg.size
         website = html.escape(
             brand_dna.get("website_url", "visionai.com.br")
             .replace("https://", "")
@@ -176,28 +205,32 @@ def composite_creative(
             .rstrip("/")
         )
         company = html.escape(brand_dna.get("company_name", "VisionAI"))
+        footer_left = html.escape(brand_footer or f"{company} · Engenharia de IA Aplicada")
         badge_label = html.escape((category or "Edge local · RTSP")[:28])
 
         if overlay_style == "edge_cctv_badge":
-            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675">
+            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">
   <rect x="32" y="28" width="290" height="38" rx="8" fill="rgba(13,17,23,0.88)" stroke="rgba(48,54,61,0.9)" stroke-width="1"/>
   <circle cx="54" cy="47" r="5" fill="{BRAND_PALETTE['vision_lime']}"/>
   <text x="70" y="52" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="14" fill="#FFFFFF">{badge_label}</text>
-  <rect x="1030" y="618" width="138" height="30" rx="6" fill="rgba(13,17,23,0.82)"/>
-  <text x="1099" y="638" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="13" fill="#FFFFFF" text-anchor="middle">{company}</text>
+  <rect x="{w - 170}" y="{h - 56}" width="138" height="30" rx="6" fill="rgba(13,17,23,0.82)"/>
+  <text x="{w - 101}" y="{h - 36}" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="13" fill="#FFFFFF" text-anchor="middle">{company}</text>
 </svg>"""
         else:
+            bar_h = 165 if h >= 1000 else 150
+            bar_y = h - bar_h
             headline_clean = (pt_headline or "").strip().split("\n")[0].replace("#", "").replace("**", "").strip()
             if len(headline_clean) > 76:
                 headline_clean = headline_clean[:73] + "..."
-            tspans = wrap_svg_tspans(headline_clean, max_chars=46, x=48, dy=34, max_lines=2)
-            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675">
-  <rect x="0" y="525" width="1200" height="150" fill="rgba(255,255,255,0.96)"/>
-  <line x1="0" y1="525" x2="1200" y2="525" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1.5"/>
-  <rect x="48" y="544" width="6" height="92" rx="3" fill="{BRAND_PALETTE['forest_green']}"/>
-  <text x="72" y="576" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="26" fill="{BRAND_PALETTE['light_ink']}">{tspans}</text>
-  <text x="72" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="14" fill="{BRAND_PALETTE['light_muted']}">{company} · Engenharia de IA Aplicada</text>
-  <text x="1152" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{website}</text>
+            max_c = 40 if w <= 1080 else 46
+            tspans = wrap_svg_tspans(headline_clean, max_chars=max_c, x=72, dy=34, max_lines=2)
+            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">
+  <rect x="0" y="{bar_y}" width="{w}" height="{bar_h}" fill="rgba(255,255,255,0.96)"/>
+  <line x1="0" y1="{bar_y}" x2="{w}" y2="{bar_y}" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1.5"/>
+  <rect x="44" y="{bar_y + 22}" width="6" height="{bar_h - 44}" rx="3" fill="{BRAND_PALETTE['forest_green']}"/>
+  <text x="72" y="{bar_y + 56}" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="25" fill="{BRAND_PALETTE['light_ink']}">{tspans}</text>
+  <text x="72" y="{h - 24}" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="14" fill="{BRAND_PALETTE['light_muted']}">{footer_left}</text>
+  <text x="{w - 44}" y="{h - 24}" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{website}</text>
 </svg>"""
 
         overlay_png = cairosvg.svg2png(bytestring=overlay_svg.encode("utf-8"))

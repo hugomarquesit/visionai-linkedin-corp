@@ -164,6 +164,8 @@ class RegenerateMediaPayload(BaseModel):
     media_type: Optional[str] = "image"
     overlay_style: Optional[str] = "photo_pure"
     art_style: Optional[str] = "auto"
+    aspect_ratio: Optional[str] = "4:5"
+    voice_mode: Optional[str] = "corporate"
     topic: Optional[str] = ""
     tone: Optional[str] = "visionario"
     content_objective: Optional[str] = "corporativo_sales"
@@ -191,6 +193,7 @@ class GeneratePostPayload(BaseModel):
     web_research: Optional[bool] = False
     overlay_style: Optional[str] = "photo_pure"
     art_style: Optional[str] = "auto"
+    aspect_ratio: Optional[str] = "4:5"
     source_url: Optional[str] = ""
 
 class ReviewPostPayload(BaseModel):
@@ -610,6 +613,8 @@ def regenerate_media(payload: RegenerateMediaPayload, _: bool = Depends(require_
         media_type=payload.media_type or "image",
         overlay_style=payload.overlay_style or "photo_pure",
         art_style=payload.art_style or "auto",
+        aspect_ratio=payload.aspect_ratio or "4:5",
+        voice_mode=payload.voice_mode or "corporate",
         topic=payload.topic or "",
         tone=payload.tone or "visionario",
         content_objective=payload.content_objective or "corporativo_sales",
@@ -681,6 +686,7 @@ def gemini_generate_post(payload: GeneratePostPayload, _: bool = Depends(require
         web_research=payload.web_research if payload.web_research is not None else False,
         overlay_style=payload.overlay_style or "photo_pure",
         art_style=payload.art_style or "auto",
+        aspect_ratio=payload.aspect_ratio or "4:5",
         source_url=payload.source_url or ""
     )
 

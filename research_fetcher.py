@@ -64,58 +64,162 @@ def search_arxiv_papers(query: str, limit: int = 5) -> List[dict]:
     return []
 
 
+def _parse_pub_timestamp(pub_str: str) -> float:
+    if not pub_str:
+        return 0.0
+    try:
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(pub_str).timestamp()
+    except Exception:
+        pass
+    try:
+        import datetime as _dt
+        return _dt.datetime.fromisoformat(pub_str.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _unwrap_bing_url(raw_url: str) -> str:
+    """Extracts the real publisher URL from Bing News RSS redirect links."""
+    if not raw_url:
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(raw_url)
+        if "bing.com" in parsed.netloc:
+            qs = urllib.parse.parse_qs(parsed.query)
+            if qs.get("url"):
+                return qs["url"][0]
+    except Exception:
+        pass
+    return raw_url
+
+
 def parse_rss_news(xml_content: bytes, limit: int = 8) -> List[dict]:
-    """Parses standard RSS 2.0 XML (e.g. Google News) into title/url/source/published dicts."""
+    """Parses standard RSS 2.0 XML (Google News / Bing News) into structured article dicts."""
     root = ET.fromstring(xml_content)
     items: List[dict] = []
     for item in root.findall(".//item")[:limit]:
         raw_title = (item.findtext("title") or "").strip()
-        link = (item.findtext("link") or "").strip()
+        raw_link = (item.findtext("link") or "").strip()
+        link = _unwrap_bing_url(raw_link)
         pub_date = (item.findtext("pubDate") or "").strip()
+        desc = (item.findtext("description") or "").strip()
+        # Strip HTML tags from RSS description snippet
+        clean_desc = re.sub(r"<[^>]+>", " ", desc)
+        clean_desc = re.sub(r"\s+", " ", clean_desc).strip()[:320]
+
         source_el = item.find("source")
+        if source_el is None:
+            source_el = item.find("{http://www.bing.com/news}Source")
         source_name = (source_el.text or "").strip() if source_el is not None and source_el.text else ""
         if not source_name and " - " in raw_title:
             raw_title, source_name = [p.strip() for p in raw_title.rsplit(" - ", 1)]
-        source_name = source_name or "Web News"
+        source_name = source_name or "Imprensa Web"
         if raw_title and link:
             items.append({
                 "title": raw_title,
                 "url": link,
+                "snippet": clean_desc,
                 "published": pub_date,
                 "published_at": pub_date[:16] if pub_date else "",
+                "published_ts": _parse_pub_timestamp(pub_date),
                 "source": source_name,
                 "source_name": source_name,
+                "source_type": "imprensa",
+                "direct_url": "news.google.com" not in link,
             })
     return items
 
 
-def search_live_web_news(query: str = "Inteligencia Artificial B2B Edge AI", limit: int = 10) -> List[dict]:
+def search_hacker_news(query: str, limit: int = 5) -> List[dict]:
+    """Fetches real engineering discussions from Hacker News Algolia API (free, ranked by relevance/points)."""
+    if not query:
+        return []
+    q = urllib.parse.quote(query.strip())
+    url = f"https://hn.algolia.com/api/v1/search?query={q}&tags=story&hitsPerPage={int(limit)}"
+    try:
+        resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=8)
+        if resp.status_code == 200:
+            hits = (resp.json() or {}).get("hits") or []
+            out: List[dict] = []
+            for h in hits:
+                title = (h.get("title") or "").strip()
+                art_url = (h.get("url") or "").strip() or f"https://news.ycombinator.com/item?id={h.get('objectID', '')}"
+                pts = int(h.get("points") or 0)
+                cmts = int(h.get("num_comments") or 0)
+                created = str(h.get("created_at") or "")
+                if title and pts >= 5:
+                    out.append({
+                        "title": title,
+                        "url": art_url,
+                        "snippet": f"Debate técnico no Hacker News ({pts} pontos · {cmts} comentários).",
+                        "published": created,
+                        "published_at": created[:10],
+                        "published_ts": _parse_pub_timestamp(created),
+                        "source": "Hacker News",
+                        "source_name": f"Hacker News ({pts} pts · {cmts} cmts)",
+                        "source_type": "debate_tecnico",
+                        "direct_url": True,
+                    })
+            return out
+    except Exception as e:
+        print(f"Aviso na busca Hacker News para '{query}': {e}")
+    return []
+
+
+def search_live_web_news(query: str = "Inteligencia Artificial B2B Edge AI", limit: int = 12) -> List[dict]:
     """
-    Fetches real-time news headlines, sources & URLs across PT-BR and EN-US
-    Google News RSS feeds (deduplicated) so global enterprise tech terms like
-    'SAP Joule' always return fresh real-world articles & sources.
+    Parallel multi-source live search across:
+    - Bing News RSS (PT-BR + EN-US -> direct publisher URLs for real article extraction!)
+    - Google News RSS (PT-BR + EN-US -> broad Brazilian & global press coverage)
+    - Hacker News Algolia API (real engineering community debates with points/comments)
+    Deduplicates and ranks by recency + direct URL quality.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     q = urllib.parse.quote((query or "Inteligencia Artificial B2B").strip())
-    feeds = [
+    rss_feeds = [
+        f"https://www.bing.com/news/search?q={q}&format=rss&mkt=pt-BR",
+        f"https://www.bing.com/news/search?q={q}&format=rss&mkt=en-US",
         f"https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en",
     ]
-    results: List[dict] = []
-    seen = set()
-    for rss_url in feeds:
+
+    def _fetch_rss(url: str) -> List[dict]:
         try:
-            resp = requests.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=10)
+            resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=8)
             if resp.status_code == 200:
-                for it in parse_rss_news(resp.content, limit=limit):
-                    key = it["title"].lower()[:70]
-                    if key not in seen:
-                        seen.add(key)
-                        results.append(it)
-            if len(results) >= limit:
-                break
+                return parse_rss_news(resp.content, limit=6)
         except Exception as e:
-            print(f"Aviso na busca Google News RSS para '{query}': {e}")
-    return results[:limit]
+            print(f"Aviso RSS ({url[:45]}): {e}")
+        return []
+
+    collected: List[dict] = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futs = [pool.submit(_fetch_rss, u) for u in rss_feeds]
+        futs.append(pool.submit(search_hacker_news, query or "AI", 4))
+        for fut in futs:
+            try:
+                collected.extend(fut.result() or [])
+            except Exception:
+                pass
+
+    # Deduplicate preferring direct publisher URLs
+    deduped: List[dict] = []
+    seen_titles = set()
+    # Sort newest first, boosting direct URLs slightly over Google redirect wrappers
+    collected.sort(
+        key=lambda x: (x.get("published_ts", 0.0) + (86400 * 3 if x.get("direct_url") else 0)),
+        reverse=True,
+    )
+    for it in collected:
+        key = re.sub(r"[^a-z0-9]", "", it["title"].lower())[:55]
+        if key and key not in seen_titles:
+            seen_titles.add(key)
+            deduped.append(it)
+        if len(deduped) >= limit:
+            break
+    return deduped
 
 
 def extract_pdf_text(pdf_bytes: bytes, max_pages: int = 5, max_chars: int = 15000) -> str:
