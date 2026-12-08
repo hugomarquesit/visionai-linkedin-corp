@@ -110,12 +110,13 @@ class VisionAIGrowthAgent:
         self.fallback_model = FALLBACK_AGENT_MODEL
 
     def get_agent_info(self) -> Dict[str, Any]:
+        cfg = getattr(self.gateway, "config", {}) or {}
         return {
             "name": "VisionAI Growth & Analytics Monitor",
             "primary_model": self.primary_model,
             "fallback_model": self.fallback_model,
             "uses_shared_nvidia_key": True,
-            "nvidia_key_configured": bool(self.gateway.nvidia_api_key),
+            "nvidia_key_configured": bool(cfg.get("nvidia_api_key")),
             "skills": AGENT_SKILLS,
         }
 
@@ -167,47 +168,57 @@ class VisionAIGrowthAgent:
 
     def _invoke_with_resilience(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
         """Tenta thinkingmachines/inkling-2-small primeiro (mesmo NVIDIA_API_KEY) com fallback automático."""
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
+        cfg = getattr(self.gateway, "config", {}) or {}
+        has_nvidia = bool(cfg.get("nvidia_api_key"))
+        full_prompt = f"{system_prompt}\n\n{user_prompt}"
 
         # 1. Tentativa primária: thinkingmachines/inkling-2-small (timeout controlado para não travar)
-        if self.gateway.nvidia_api_key:
-            primary_res = self.gateway.call_nvidia_chat(
-                model_id=self.primary_model,
-                messages=messages,
-                temperature=0.35,
-                max_tokens=1800,
-                expect_json=True,
-                timeout=AGENT_PRIMARY_TIMEOUT_S,
-            )
-            if primary_res.get("ok") and (primary_res.get("text") or "").strip():
-                return {
-                    "ok": True,
-                    "text": primary_res["text"],
-                    "model_used": self.primary_model,
-                    "fallback_used": False,
-                }
-            print(f"[GrowthAgent] Primário {self.primary_model} indisponível/timeout ({primary_res.get('error', '')[:120]}). Usando fallback.")
+        if has_nvidia:
+            try:
+                text = self.gateway._call_nvidia_chat(
+                    model_id=self.primary_model,
+                    prompt=full_prompt,
+                    temperature=0.35,
+                    max_tokens=1800,
+                    json_mode=True,
+                    timeout=AGENT_PRIMARY_TIMEOUT_S,
+                )
+                if text and text.strip() and not text.strip().startswith("[Erro"):
+                    return {
+                        "ok": True,
+                        "text": text,
+                        "model_used": self.primary_model,
+                        "fallback_used": False,
+                    }
+            except Exception as e:
+                print(f"[GrowthAgent] Primário {self.primary_model} indisponível/timeout ({str(e)[:120]}). Usando fallback.")
 
         # 2. Fallback automático: nemotron-3.5-super-vl-120b-a12b (ou modelo ativo do gateway)
-        fb_model = self.fallback_model if self.gateway.nvidia_api_key else self.gateway.text_model
-        fb_res = self.gateway.generate_text(
-            prompt=user_prompt,
-            system_instruction=system_prompt,
-            temperature=0.35,
-            max_tokens=1800,
-            expect_json=True,
-            model_override=fb_model if self.gateway.nvidia_api_key else None,
-        )
-        return {
-            "ok": bool(fb_res.get("ok")),
-            "text": fb_res.get("text", ""),
-            "model_used": fb_res.get("model") or fb_model,
-            "fallback_used": True,
-            "error": fb_res.get("error", ""),
-        }
+        fb_model = self.fallback_model if has_nvidia else cfg.get("text_model")
+        try:
+            fb_text = self.gateway.generate_text(
+                prompt=full_prompt,
+                temperature=0.35,
+                max_tokens=1800,
+                json_mode=True,
+                model_override=fb_model if has_nvidia else None,
+            )
+            ok = bool(fb_text and fb_text.strip() and not fb_text.strip().startswith("[Erro"))
+            return {
+                "ok": ok,
+                "text": fb_text if ok else "",
+                "model_used": getattr(self.gateway, "last_used_model", "") or fb_model or "",
+                "fallback_used": True,
+                "error": "" if ok else str(fb_text)[:200],
+            }
+        except Exception as e:
+            return {
+                "ok": False,
+                "text": "",
+                "model_used": fb_model or "",
+                "fallback_used": True,
+                "error": str(e)[:200],
+            }
 
     def _deterministic_fallback(self, snapshot: Dict[str, Any]) -> Dict[str, Any]:
         kpis = snapshot.get("kpis", {})

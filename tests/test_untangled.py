@@ -328,36 +328,35 @@ class TestProviderAgnosticResearchAndGuards(unittest.TestCase):
                 database.Base.metadata.create_all(bind=database.engine)
 
                 class FakeGateway:
-                    nvidia_api_key = "nvapi-fake"
-                    text_model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+                    config = {
+                        "nvidia_api_key": "nvapi-fake",
+                        "text_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+                    }
+                    last_used_model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
                     called_primary = False
 
-                    def call_nvidia_chat(self, model_id, messages, **kwargs):
+                    def _call_nvidia_chat(self, model_id, prompt, **kwargs):
                         self.called_primary = (model_id == "thinkingmachines/inkling-2-small")
-                        return {"ok": False, "error": "timeout"}
+                        raise TimeoutError("simulated timeout")
 
-                    def generate_text(self, prompt, system_instruction="", **kwargs):
-                        assert "SKILL 1: CONHECIMENTO DA EMPRESA" in system_instruction
-                        assert "SKILL 2: ENGENHARIA" in system_instruction
-                        assert "SKILL 3: MARKETING ATIVO" in system_instruction
-                        return {
-                            "ok": True,
-                            "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-                            "text": json.dumps({
-                                "health_score": 68,
-                                "summary": "Página VisionAI com 7 seguidores e 698 impressões.",
-                                "diagnosis": [{"area": "Funil", "severity": "alta", "finding": "Zero comentários."}],
-                                "actions": [{
-                                    "title": "Destravar comentários técnicos",
-                                    "category": "engenharia",
-                                    "priority": "alta",
-                                    "rationale": "Falta pergunta aberta.",
-                                    "suggested_topic": "Falsos alarmes em CFTV via RTSP",
-                                    "suggested_objective": "engenharia_campo",
-                                    "cta_label": "Gerar Post Corretivo",
-                                }],
-                            }),
-                        }
+                    def generate_text(self, prompt, **kwargs):
+                        assert "SKILL 1: CONHECIMENTO DA EMPRESA" in prompt
+                        assert "SKILL 2: ENGENHARIA" in prompt
+                        assert "SKILL 3: MARKETING ATIVO" in prompt
+                        return json.dumps({
+                            "health_score": 68,
+                            "summary": "Página VisionAI com 7 seguidores e 698 impressões.",
+                            "diagnosis": [{"area": "Funil", "severity": "alta", "finding": "Zero comentários."}],
+                            "actions": [{
+                                "title": "Destravar comentários técnicos",
+                                "category": "engenharia",
+                                "priority": "alta",
+                                "rationale": "Falta pergunta aberta.",
+                                "suggested_topic": "Falsos alarmes em CFTV via RTSP",
+                                "suggested_objective": "engenharia_campo",
+                                "cta_label": "Gerar Post Corretivo",
+                            }],
+                        })
 
                 class FakeLI:
                     def get_dashboard_summary(self):

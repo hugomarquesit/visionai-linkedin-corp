@@ -734,7 +734,8 @@ def growth_agent_daily_worker():
     time.sleep(120)
     while True:
         try:
-            if (ai.gateway.nvidia_api_key or ai.gateway.gemini_api_key) and growth_agent.should_run_daily_audit():
+            cfg = getattr(ai.gateway, "config", {}) or {}
+            if (cfg.get("nvidia_api_key") or cfg.get("gemini_api_key")) and growth_agent.should_run_daily_audit():
                 growth_agent.run_audit(trigger="scheduled")
         except Exception as e:
             print(f"[GrowthAgent] Erro no worker diário: {e}")

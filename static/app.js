@@ -2403,8 +2403,7 @@ function renderGrowthAgentReport(report) {
   }
   if (meta) {
     const dt = report.created_at ? new Date(report.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    const fbLabel = report.fallback_used ? ` (fallback automático de ${report.primary_model})` : '';
-    meta.textContent = `Modelo usado: ${report.model_used || report.primary_model}${fbLabel}${dt ? ' · ' + dt : ''}`;
+    meta.textContent = dt ? `Última auditoria: ${dt}` : 'Monitoramento diário ativo';
   }
 
   const diagnosis = Array.isArray(report.diagnosis) ? report.diagnosis : [];
