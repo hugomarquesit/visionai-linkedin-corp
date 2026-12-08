@@ -110,11 +110,31 @@ ai = GeminiStudio()
 growth_agent = VisionAIGrowthAgent(ai.gateway, li)
 
 # ── Auth helpers ────────────────────────────────────────────────────────────
+REVIEWER_ALLOWED_GET_PATHS = {
+    "/api/dashboard",
+    "/api/analytics",
+    "/api/analytics/profile",
+    "/api/followers",
+    "/api/org",
+    "/api/brand/dna",
+    "/api/brand-dna",
+    "/api/posts/published",
+    "/api/posts/drafts",
+    "/api/posts/scheduled",
+    "/api/agent/audits",
+}
+
 def require_auth(request: Request):
     api_key = request.headers.get("X-API-KEY")
     if api_key == API_KEY:
         return True
     if request.session.get("authenticated"):
+        if request.session.get("role") == "reviewer":
+            if request.method != "GET" or request.url.path not in REVIEWER_ALLOWED_GET_PATHS:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Modo Revisão (somente leitura): ação restrita ao administrador.",
+                )
         return True
     raise HTTPException(status_code=401, detail="Não autorizado")
 
@@ -221,11 +241,11 @@ async def login(payload: LoginPayload, request: Request):
     if payload.username == ADMIN_USER and payload.password == ADMIN_PASS:
         request.session["authenticated"] = True
         request.session["role"] = "admin"
-        return {"ok": True, "message": "Login efectuado com sucesso"}
+        return {"ok": True, "role": "admin", "message": "Login efectuado com sucesso"}
     if REVIEWER_PASS and payload.username == REVIEWER_USER and payload.password == REVIEWER_PASS:
         request.session["authenticated"] = True
         request.session["role"] = "reviewer"
-        return {"ok": True, "message": "Login de revisão efectuado com sucesso"}
+        return {"ok": True, "role": "reviewer", "message": "Login de revisão (somente leitura) efectuado com sucesso"}
     raise HTTPException(status_code=401, detail="Credenciais inválidas")
 
 @app.post("/api/auth/logout")
@@ -235,7 +255,10 @@ async def logout(request: Request):
 
 @app.get("/api/auth/status")
 async def auth_status(request: Request):
-    return {"authenticated": bool(request.session.get("authenticated"))}
+    return {
+        "authenticated": bool(request.session.get("authenticated")),
+        "role": request.session.get("role", "admin") if request.session.get("authenticated") else None,
+    }
 
 # ── Health ──────────────────────────────────────────────────────────────────
 @app.get("/api/health")

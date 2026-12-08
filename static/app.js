@@ -654,9 +654,46 @@ document.addEventListener('DOMContentLoaded', init);
 
 // ═══════════════════════════════════════════════════════ AUTH
 
+let currentUserRole = 'admin';
+
+function applyRolePermissions(role) {
+  currentUserRole = role || 'admin';
+  const isReviewer = currentUserRole === 'reviewer';
+  document.body.classList.toggle('reviewer-readonly', isReviewer);
+
+  // Esconde abas administrativas e de geração IA para conta de revisão
+  ['studio', 'ai-settings'].forEach(tabName => {
+    const btn = document.querySelector(`.nav-item[data-tab="${tabName}"]`);
+    if (btn) btn.style.display = isReviewer ? 'none' : '';
+  });
+
+  // Esconde botões de escrita/publicação/geração na UI (backend também bloqueia com 403)
+  ['publish-post-btn', 'open-studio-btn', 'btn-generate-weekly-pack', 'btn-run-agent-audit'].forEach(id => {
+    const el = $(id);
+    if (el) el.style.display = isReviewer ? 'none' : '';
+  });
+
+  const existingBanner = $('reviewer-mode-badge');
+  if (isReviewer && !existingBanner) {
+    const sidebarOrg = document.querySelector('.sidebar-org-badge');
+    if (sidebarOrg) {
+      const badge = document.createElement('div');
+      badge.id = 'reviewer-mode-badge';
+      badge.style.cssText = 'margin:8px 0 4px; padding:6px 10px; border-radius:8px; background:rgba(59,130,246,0.16); border:1px solid rgba(59,130,246,0.35); color:#93c5fd; font-size:11px; font-weight:700; text-align:center;';
+      badge.textContent = '👁️ Modo Revisão (Somente Leitura)';
+      sidebarOrg.parentNode.insertBefore(badge, sidebarOrg);
+    }
+  } else if (!isReviewer && existingBanner) {
+    existingBanner.remove();
+  }
+}
+
 async function checkAuth() {
   const { data } = await apiFetch('/api/auth/status');
-  return data.authenticated;
+  if (data && data.authenticated) {
+    applyRolePermissions(data.role || 'admin');
+  }
+  return Boolean(data && data.authenticated);
 }
 
 async function doLogin(e) {
@@ -668,15 +705,18 @@ async function doLogin(e) {
   $('login-btn').disabled = true;
   $('login-btn-text').textContent = 'A entrar...';
 
-  const { ok } = await apiFetch('/api/auth/login', {
+  const { ok, data } = await apiFetch('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ username: user, password: pass }),
   });
 
   if (ok) {
+    applyRolePermissions(data?.role || 'admin');
     showApp();
     loadDashboard();
-    loadAutoTopics();
+    if ((data?.role || 'admin') !== 'reviewer') {
+      loadAutoTopics();
+    }
     loadDrafts();
   } else {
     $('login-error').classList.remove('hidden');
