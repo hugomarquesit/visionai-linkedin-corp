@@ -732,7 +732,7 @@ class LLMGateway:
         temperature: float = 0.7,
         max_tokens: int = 2048,
         json_mode: bool = False,
-        timeout: int = 90,
+        timeout: int = 35,
     ) -> str:
         api_key = self.config.get("nvidia_api_key", "")
         if not api_key:
@@ -837,9 +837,9 @@ class LLMGateway:
         has_gemini = bool(self.config.get("gemini_api_key"))
 
         nvidia_fallbacks = [
-            "mistralai/mistral-large-4-1t-a52b",
             "nvidia/nemotron-3.5-super-vl-120b-a12b",
             "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "mistralai/mistral-large-4-1t-a52b",
             "z-ai/glm-5.3-flash",
             "moonshotai/kimi-k3.1-pro",
         ]

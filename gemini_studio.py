@@ -23,13 +23,15 @@ VISIONAI_EDITORIAL_MANIFESTO = """
 REGRAS DE MARCA E REDAÇÃO VISIONAI (OBRIGATÓRIO):
 - Grafia oficial: sempre "VisionAI" (nunca VisionAi ou VizionAI).
 - Posicionamento: Engenharia de IA desenvolvida no Brasil. Falamos de engenheiro sênior para diretor de operação/CTO — direto, técnico, sóbrio, zero hype.
-- Estrutura do post (4 blocos claros):
-  1. Gancho operacional real (1-2 linhas sobre um gargalo concreto de fábrica, lavoura, galpão, WhatsApp/ERP ou treinamento).
-  2. Diagnóstico técnico sem hype (por que abordagens genéricas ou troca de hardware travam, e como software rodando na infraestrutura existente resolve).
-  3. Prova concreta (use APENAS métricas reais da VisionAI quando pertinente: 99,8% precisão, <50ms Edge local, +15% produtividade na safra, 95% triagem multimodal, produção em 6 semanas — NUNCA invente números ou clientes).
-  4. Fechamento sóbrio: 1 pergunta técnica de diagnóstico para decisores + no máximo 3 hashtags precisas.
-- LISTA NEGRA ANTI-SLOP (PROIBIDO USAR): "No mundo atual", "No cenário B2B", "Revolucione", "Disruptivo", "Mágica da IA", "O futuro chegou", "Não fique para trás", "Transformação digital", excesso de emojis (máximo 0 a 2 discretos, nunca spam de 🚀🔥💡✦).
-- Sem markdown (** ou ###); parágrafos curtos e escaneáveis.
+- FORMATAÇÃO NATIVA DE LINKEDIN (OBRIGATÓRIO):
+  - NUNCA escreva um único parágrafo corrido (parede de texto).
+  - Use quebras de linha reais (\\n\\n) entre blocos curtos de 1 a 2 frases (máximo 3 linhas por parágrafo).
+  - Sem markdown (** ou ###).
+- DISCIPLINA EDITORIAL (NUNCA FAÇA FOLHETO DE VENDA):
+  - Foque em UMA dor operacional específica e no máximo UMA métrica real pertinente (NUNCA empilhe todas as métricas/serviços da empresa no mesmo post).
+  - Métricas reais permitidas APENAS quando encaixam no tema: 99,8% precisão, <50ms Edge local, +15% produtividade na safra, 95% triagem multimodal, produção em 6 semanas. NUNCA invente números ou clientes.
+  - Termine com 1 pergunta técnica de diagnóstico para decisores + no máximo 3 hashtags precisas na última linha.
+- LISTA NEGRA ANTI-SLOP (PROIBIDO USAR): "No mundo atual", "No cenário B2B", "Revolucione", "Disruptivo", "Mágica da IA", "O futuro chegou", "Não fique para trás", "Transformação digital", spam de emojis (máximo 0 a 1 discreto).
 """
 
 TONE_GUIDES = {
@@ -49,11 +51,15 @@ TONE_GUIDES = {
 }
 
 OBJECTIVE_GUIDES = {
-    "corporativo_sales": "Demonstrar capacidade real de engenharia da VisionAI (software na infraestrutura existente, produção em 6 semanas) com fechamento convidando para diagnóstico técnico.",
-    "lideranca_pensamento": "Estabelecer autoridade técnica em engenharia de IA aplicada no Brasil sem pitch comercial.",
-    "educativo_academic": "Traduzir papers, benchmarks e evidências científicas em implicações práticas para operações industriais e corporativas.",
-    "case_sucesso": "Estruturar como Estudo de Caso factual: Gargalo -> Arquitetura aplicada -> Resultado medido.",
-    "vendas_diretas": "Conduzir com sobriedade para diagnóstico nos dados reais da operação (Semana 1).",
+    "engenharia_campo": "70% MIX (AUTORIDADE SEM PITCH): Ensine um problema real de engenharia/operação (gargalo, erro de arquitetura, trade-off técnico) sem vender serviço nem citar cronograma comercial.",
+    "estudo_caso_factual": "20% MIX (PROVA CONCRETA): Conte 1 único caso prático (Gargalo específico -> Arquitetura sem troca de hardware -> 1 métrica real medida), sem empilhar todos os serviços da empresa.",
+    "convite_diagnostico": "10% MIX (OFERTA DIRETA SÓBRIA): Apresente a cadência real (Semana 1 Diagnóstico nos dados reais -> Semana 3 Piloto -> Semana 6 Produção 24/7) e convide para diagnóstico técnico.",
+    "educativo_academic": "Traduza papers, benchmarks e evidências científicas em implicações práticas para operações industriais e corporativas, sem pitch.",
+    # Backward-compatible aliases
+    "corporativo_sales": "Conte 1 caso concreto de engenharia da VisionAI (1 gargalo + 1 métrica real) com fechamento sóbrio convidando para diagnóstico técnico.",
+    "lideranca_pensamento": "Estabeleça autoridade técnica em engenharia de IA aplicada no Brasil sem pitch comercial.",
+    "case_sucesso": "Estruture como Estudo de Caso factual: Gargalo -> Arquitetura aplicada -> 1 resultado medido.",
+    "vendas_diretas": "Conduza com sobriedade para diagnóstico nos dados reais da operação (Semana 1).",
 }
 
 FALLBACK_TOPICS = [
@@ -307,14 +313,38 @@ class GeminiStudio:
     # ── Review, Analytics, Strategy & Hashtags ───────────────────────────────
     def review_post(self, draft: str) -> dict:
         prompt = (
-            f"Revise este rascunho de post LinkedIn B2B.\n{self._brand_context()}\n"
+            f"Revise este rascunho de post LinkedIn B2B seguindo rigorosamente o padrão VisionAI.\n"
+            f"{VISIONAI_EDITORIAL_MANIFESTO}\n{self._brand_context()}\n"
             f"RASCUNHO:\n{draft}\n"
-            'Retorne APENAS JSON: {"score": 0-100, "strengths": ["..."], "improvements": ["..."], "revised_version": "..."}'
+            'Retorne APENAS JSON: {"score": 8, "strengths": ["..."], "improvements": ["..."], "improved_version": "Versão reescrita com quebras de linha \\n\\n, sóbria e pronta para o LinkedIn"}'
+            "\nIMPORTANTE: score deve ser um número inteiro de 0 a 10."
         )
         parsed = self._ask_json(prompt, temperature=0.4, expect="object", tier="fast")
-        if isinstance(parsed, dict) and parsed.get("revised_version"):
-            return {**parsed, "model": self.model}
-        return {"score": 75, "strengths": [], "improvements": [], "revised_version": draft, "model": self.model}
+        if isinstance(parsed, dict) and (parsed.get("improved_version") or parsed.get("revised_version")):
+            raw_score = parsed.get("score", 7)
+            try:
+                score_num = float(raw_score)
+                if score_num > 10:
+                    score_num = round(score_num / 10, 1)
+            except (TypeError, ValueError):
+                score_num = 7
+            improved = _clean_post_content(str(parsed.get("improved_version") or parsed.get("revised_version") or draft))
+            return {
+                "score": score_num,
+                "strengths": parsed.get("strengths") or [],
+                "improvements": parsed.get("improvements") or [],
+                "improved_version": improved,
+                "revised_version": improved,
+                "model": self.model,
+            }
+        return {
+            "score": 7,
+            "strengths": ["Tema técnico relevante para o público B2B."],
+            "improvements": ["Dividir em parágrafos curtos com quebras de linha e incluir pergunta técnica ao final."],
+            "improved_version": draft,
+            "revised_version": draft,
+            "model": self.model,
+        }
 
     def analyze_analytics(self, analytics_data: dict) -> str:
         prompt = (
@@ -331,15 +361,20 @@ class GeminiStudio:
         return self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=3072)
 
     def generate_content_strategy(self, kpis: dict, period_days: int = 30) -> dict:
+        weeks = max(1, round(period_days / 7))
         prompt = (
-            f"Crie um plano editorial LinkedIn B2B para os próximos {period_days} dias.\n"
+            f"Crie um plano editorial LinkedIn B2B da VisionAI para os próximos {period_days} dias ({weeks} semanas) seguindo o mix 70% Engenharia de Campo / 20% Casos Factuais / 10% Diagnóstico.\n"
             f"{self._brand_context()}\nKPIs ATUAIS: {json.dumps(kpis, ensure_ascii=False)}\n"
-            'Retorne APENAS JSON: {"summary": "...", "pillars": ["..."], "weekly_schedule": [{"week": 1, "theme": "...", "posts": ["..."]}]}'
+            'Retorne APENAS JSON com estas chaves EXATAS: '
+            '{"strategy_summary": "Resumo executivo da estratégia em 2-3 frases", '
+            '"content_pillars": [{"pillar": "Nome do pilar", "percentage": 40, "rationale": "Por que este pilar importa"}], '
+            '"post_ideas": [{"week": 1, "topic": "Tema concreto do post", "format": "Post Técnico | Carrossel PDF | Estudo de Caso", "hook": "Primeira frase de gancho operacional"}], '
+            '"hashtag_strategy": ["#VisionAI", "#EdgeAI", "#VisaoComputacional"]}'
         )
-        parsed = self._ask_json(prompt, temperature=0.7, expect="object")
-        if isinstance(parsed, dict) and parsed:
+        parsed = self._ask_json(prompt, temperature=0.65, expect="object")
+        if isinstance(parsed, dict) and parsed.get("strategy_summary"):
             return {**parsed, "model": self.model}
-        return {"summary": self._ask_text(prompt, temperature=0.7), "model": self.model}
+        return {"raw": self._ask_text(prompt, temperature=0.65), "model": self.model}
 
     def generate_dashboard_insight(self, summary: dict) -> str:
         prompt = (
@@ -452,36 +487,33 @@ class GeminiStudio:
     def _translate_papers_to_ptbr(self, raw_papers: List[dict]) -> List[dict]:
         if not raw_papers:
             return []
+        batch = [
+            {
+                "index": pos,
+                "original_title": p.get("title", ""),
+                "original_summary": p.get("summary", ""),
+            }
+            for pos, p in enumerate(raw_papers[:5])
+        ]
+        prompt = (
+            "Traduza e sintetize os papers abaixo para Português do Brasil com foco técnico-executivo B2B (VisionAI).\n"
+            f"PAPERS:\n{json.dumps(batch, ensure_ascii=False)}\n"
+            'Retorne APENAS um array JSON: [{"index": 0, "title": "Título técnico PT-BR", "summary": "Resumo prático em 2 frases", "pdf_preview_ptbr": "Síntese técnica e aplicação B2B em 1 parágrafo"}]'
+        )
+        parsed = self._ask_json(prompt, temperature=0.2, expect="array", tier="fast") or []
+        by_idx = {str(item.get("index")): item for item in parsed if isinstance(item, dict)}
         translated: List[dict] = []
-        for idx in range(0, len(raw_papers), 2):
-            chunk = raw_papers[idx:idx + 2]
-            batch = []
-            for pos, p in enumerate(chunk):
-                pdf_text = fetch_url_content(p.get("paper_url", ""), max_chars=2500)
-                batch.append({
-                    "index": pos,
-                    "original_title": p.get("title", ""),
-                    "original_summary": p.get("summary", ""),
-                    "real_pdf_text": pdf_text[:2000],
+        for pos, orig in enumerate(raw_papers[:5]):
+            t = by_idx.get(str(pos))
+            if t and t.get("title"):
+                translated.append({
+                    **orig,
+                    "title": t["title"],
+                    "summary": t.get("summary", orig.get("summary", "")),
+                    "pdf_preview_ptbr": t.get("pdf_preview_ptbr", t.get("summary", "")),
                 })
-            prompt = (
-                "Traduza e sintetize os papers abaixo para Português do Brasil com foco técnico-executivo B2B.\n"
-                f"PAPERS:\n{json.dumps(batch, ensure_ascii=False)}\n"
-                'Retorne APENAS um array JSON: [{"index": 0, "title": "...", "summary": "...", "pdf_preview_ptbr": "..."}]'
-            )
-            parsed = self._ask_json(prompt, temperature=0.2, expect="array", tier="fast") or []
-            by_idx = {str(item.get("index")): item for item in parsed if isinstance(item, dict)}
-            for pos, orig in enumerate(chunk):
-                t = by_idx.get(str(pos))
-                if t and t.get("title"):
-                    translated.append({
-                        **orig,
-                        "title": t["title"],
-                        "summary": t.get("summary", orig.get("summary", "")),
-                        "pdf_preview_ptbr": t.get("pdf_preview_ptbr", t.get("summary", "")),
-                    })
-                else:
-                    translated.append(orig)
+            else:
+                translated.append(orig)
         return translated
 
     def fetch_huggingface_trending_papers(self, query: Optional[str] = None) -> dict:
@@ -574,13 +606,22 @@ class GeminiStudio:
     def parse_document_to_posts(self, document_text: str) -> dict:
         prompt = (
             f"Desmembre o documento corporativo abaixo em 3 a 5 posts independentes para LinkedIn B2B em PT-BR.\n"
-            f"{self._brand_context()}\nDOCUMENTO:\n{(document_text or '')[:10000]}\n"
-            'Retorne APENAS JSON: {"summary": "...", "posts": [{"title": "...", "angle": "...", "content": "..."}]}'
+            f"{VISIONAI_EDITORIAL_MANIFESTO}\n{self._brand_context()}\nDOCUMENTO:\n{(document_text or '')[:10000]}\n"
+            'Retorne APENAS JSON com estas chaves EXATAS: '
+            '{"summary": "Resumo do documento", "generated_posts": [{"post_number": 1, "topic": "Título do post", "angle": "Ângulo técnico B2B", "content": "Texto completo com quebras de linha \\n\\n"}]}'
         )
-        parsed = self._ask_json(prompt, temperature=0.65, expect="object")
-        if isinstance(parsed, dict) and isinstance(parsed.get("posts"), list):
-            for p in parsed["posts"]:
-                if isinstance(p, dict) and p.get("content"):
-                    p["content"] = _clean_post_content(str(p["content"]))
-            return {**parsed, "model": self.model}
-        return {"summary": "Documento processado", "posts": [], "model": self.model}
+        parsed = self._ask_json(prompt, temperature=0.6, expect="object")
+        raw_posts = (parsed.get("generated_posts") or parsed.get("posts")) if isinstance(parsed, dict) else None
+        if isinstance(raw_posts, list) and raw_posts:
+            normalized = []
+            for idx, p in enumerate(raw_posts, start=1):
+                if not isinstance(p, dict):
+                    continue
+                normalized.append({
+                    "post_number": p.get("post_number", idx),
+                    "topic": str(p.get("topic") or p.get("title") or f"Post {idx}"),
+                    "angle": str(p.get("angle") or "Engenharia Aplicada"),
+                    "content": _clean_post_content(str(p.get("content") or "")),
+                })
+            return {"summary": parsed.get("summary", "Documento processado"), "generated_posts": normalized, "posts": normalized, "model": self.model}
+        return {"summary": "Documento processado", "generated_posts": [], "posts": [], "model": self.model}

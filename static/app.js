@@ -188,10 +188,10 @@ function filterWebTrends(query) {
   if (!cachedWebTrends || !Array.isArray(cachedWebTrends)) return;
   const q = query.toLowerCase().trim();
   if (!q) { renderTrendsList(cachedWebTrends); return; }
-  
-  const filtered = cachedWebTrends.filter(t => 
-    t.title.toLowerCase().includes(q) || 
-    t.summary.toLowerCase().includes(q) || 
+
+  const filtered = cachedWebTrends.filter(t =>
+    t.title.toLowerCase().includes(q) ||
+    t.summary.toLowerCase().includes(q) ||
     (t.category && t.category.toLowerCase().includes(q))
   );
   renderTrendsList(filtered);
@@ -200,8 +200,8 @@ function filterWebTrends(query) {
 function filterWebTrendsCategory(cat) {
   if (!cachedWebTrends || !Array.isArray(cachedWebTrends)) return;
   if (!cat) { renderTrendsList(cachedWebTrends); return; }
-  
-  const filtered = cachedWebTrends.filter(t => 
+
+  const filtered = cachedWebTrends.filter(t =>
     t.category && t.category.toUpperCase().includes(cat.toUpperCase())
   );
   renderTrendsList(filtered);
@@ -258,7 +258,8 @@ function updateCarouselSlideDisplay() {
   if (!imgEl || !currentCarouselSlides.length) return;
 
   const slideB64 = currentCarouselSlides[currentCarouselSlideIdx];
-  imgEl.src = `data:image/svg+xml;base64,${slideB64}`;
+  const slideMime = (slideB64 && slideB64.startsWith('PHN2Z')) ? 'image/svg+xml' : 'image/png';
+  imgEl.src = `data:${slideMime};base64,${slideB64}`;
   if (badgeEl) badgeEl.textContent = `Slide ${currentCarouselSlideIdx + 1} de ${currentCarouselSlides.length}`;
 
   for (let i = 0; i < currentCarouselSlides.length; i++) {
@@ -386,7 +387,7 @@ async function generateCarouselPdfAction() {
         let thumbsHtml = '';
         if (currentCarouselSlides.length) {
           thumbsHtml = currentCarouselSlides.map((s, i) => `
-            <img id="carousel-thumb-${i}" src="data:${slideMime(s)};base64,${s}" onclick="selectCarouselSlide(${i})" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid ${i===0?'#9EFF00':'rgba(255,255,255,0.2)'};cursor:pointer;opacity:${i===0?'1':'0.5'};transition:all 0.2s ease;"/>
+            <img id="carousel-thumb-${i}" src="data:${slideMime(s)};base64,${s}" onclick="selectCarouselSlide(${i})" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid ${i === 0 ? '#9EFF00' : 'rgba(255,255,255,0.2)'};cursor:pointer;opacity:${i === 0 ? '1' : '0.5'};transition:all 0.2s ease;"/>
           `).join('');
         }
 
@@ -588,7 +589,7 @@ async function loadScheduledPosts() {
 async function schedulePostFromCalendar() {
   const topic = $('sched-topic') ? $('sched-topic').value.trim() : '';
   const dtVal = $('sched-datetime') ? $('sched-datetime').value : '';
-  const text  = $('sched-text') ? $('sched-text').value.trim() : '';
+  const text = $('sched-text') ? $('sched-text').value.trim() : '';
 
   if (!dtVal || !text) {
     showToast('Preencha a data/horário e o conteúdo do post', 'error');
@@ -638,9 +639,9 @@ window.useExtractedPost = useExtractedPost;
 window.loadScheduledPosts = loadScheduledPosts;
 window.schedulePostFromCalendar = schedulePostFromCalendar;
 window.cancelScheduledPost = cancelScheduledPost;
-window.filterTopicsByCategory = typeof filterTopicsByCategory !== 'undefined' ? filterTopicsByCategory : function(){};
-window.selectAutoTopic = typeof selectAutoTopic !== 'undefined' ? selectAutoTopic : function(){};
-window.autoGenerate1Click = typeof autoGenerate1Click !== 'undefined' ? autoGenerate1Click : function(){};
+window.filterTopicsByCategory = typeof filterTopicsByCategory !== 'undefined' ? filterTopicsByCategory : function () { };
+window.selectAutoTopic = typeof selectAutoTopic !== 'undefined' ? selectAutoTopic : function () { };
+window.autoGenerate1Click = typeof autoGenerate1Click !== 'undefined' ? autoGenerate1Click : function () { };
 
 document.addEventListener('DOMContentLoaded', init);
 
@@ -729,32 +730,32 @@ function switchStudio(panel) {
 
 async function loadDashboard() {
   $('ai-insight-text').textContent = 'A gerar insight executivo com o modelo de IA ativo...';
-  ['kpi-followers','kpi-impressions','kpi-likes','kpi-comments','kpi-engagement']
-    .forEach(id => { if($(id)) $(id).textContent = '…'; });
+  ['kpi-followers', 'kpi-impressions', 'kpi-likes', 'kpi-comments', 'kpi-engagement']
+    .forEach(id => { if ($(id)) $(id).textContent = '…'; });
 
   const { ok, data } = await apiFetch('/api/dashboard');
   if (!ok) { showToast('Erro ao carregar dashboard', 'error'); return; }
 
   // KPIs
-  $('kpi-followers').textContent   = formatNum(data.kpis?.followers);
+  $('kpi-followers').textContent = formatNum(data.kpis?.followers);
   $('kpi-impressions').textContent = formatNum(data.kpis?.total_impressions_12m);
-  $('kpi-likes').textContent       = formatNum(data.kpis?.total_likes_12m);
-  $('kpi-comments').textContent    = formatNum(data.kpis?.total_comments_12m);
-  $('kpi-engagement').textContent  = (data.kpis?.avg_engagement_pct ?? 0) + '%';
+  $('kpi-likes').textContent = formatNum(data.kpis?.total_likes_12m);
+  $('kpi-comments').textContent = formatNum(data.kpis?.total_comments_12m);
+  $('kpi-engagement').textContent = (data.kpis?.avg_engagement_pct ?? 0) + '%';
 
   // Sidebar
-  $('sidebar-org-name').textContent   = data.org?.name || 'VisionAi';
-  $('sidebar-followers').textContent  = formatNum(data.kpis?.followers);
+  $('sidebar-org-name').textContent = data.org?.name || 'VisionAi';
+  $('sidebar-followers').textContent = formatNum(data.kpis?.followers);
 
   // AI Insight
   $('ai-insight-text').textContent = data.ai_insight || 'Sem insights disponíveis.';
 
   // Chart
   const monthly = data.monthly_data || [];
-  const labels  = monthly.map(m => formatDate(m.period_start));
+  const labels = monthly.map(m => formatDate(m.period_start));
   const impressions = monthly.map(m => m.impressions);
-  const likes       = monthly.map(m => m.likes);
-  const comments    = monthly.map(m => m.comments);
+  const likes = monthly.map(m => m.likes);
+  const comments = monthly.map(m => m.comments);
 
   if (dashboardChart) dashboardChart.destroy();
   dashboardChart = new Chart($('dashboard-chart'), {
@@ -763,8 +764,8 @@ async function loadDashboard() {
       labels,
       datasets: [
         { label: 'Impressões', data: impressions, backgroundColor: 'rgba(79,126,248,0.7)', borderRadius: 4 },
-        { label: 'Likes',      data: likes,       backgroundColor: 'rgba(52,211,153,0.7)', borderRadius: 4 },
-        { label: 'Comentários',data: comments,    backgroundColor: 'rgba(167,139,250,0.7)', borderRadius: 4 },
+        { label: 'Likes', data: likes, backgroundColor: 'rgba(52,211,153,0.7)', borderRadius: 4 },
+        { label: 'Comentários', data: comments, backgroundColor: 'rgba(167,139,250,0.7)', borderRadius: 4 },
       ],
     },
     options: chartOptions(),
@@ -793,9 +794,9 @@ async function loadAnalytics() {
   $('analytics-ai-text').textContent = data.ai_insights || 'Sem insights disponíveis.';
 
   const elements = data.raw?.elements || [];
-  const labels       = elements.map(e => formatDate(e.timeRange?.start));
-  const impressions  = elements.map(e => e.totalShareStatistics?.impressionCount || 0);
-  const engagements  = elements.map(e => parseFloat((e.totalShareStatistics?.engagement || 0) * 100).toFixed(2));
+  const labels = elements.map(e => formatDate(e.timeRange?.start));
+  const impressions = elements.map(e => e.totalShareStatistics?.impressionCount || 0);
+  const engagements = elements.map(e => parseFloat((e.totalShareStatistics?.engagement || 0) * 100).toFixed(2));
 
   if (analyticsChart) analyticsChart.destroy();
   analyticsChart = new Chart($('analytics-chart'), {
@@ -852,9 +853,9 @@ async function loadFollowers() {
   // Render demographic breakdowns
   const stats = data.statistics?.elements?.[0] || {};
   const groups = [
-    { key: 'followerCountsByIndustry',       label: 'Por Indústria',  nameKey: 'industry' },
-    { key: 'followerCountsBySeniority',       label: 'Por Seniority',  nameKey: 'seniority' },
-    { key: 'followerCountsByFunction',        label: 'Por Função',     nameKey: 'function' },
+    { key: 'followerCountsByIndustry', label: 'Por Indústria', nameKey: 'industry' },
+    { key: 'followerCountsBySeniority', label: 'Por Seniority', nameKey: 'seniority' },
+    { key: 'followerCountsByFunction', label: 'Por Função', nameKey: 'function' },
     { key: 'followerCountsByStaffCountRange', label: 'Por Tamanho de Empresa', nameKey: 'staffCountRange' },
   ];
 
@@ -905,8 +906,8 @@ async function loadOrg() {
   $('org-admins-list').innerHTML = admins.map(a => {
     const ra = a['roleAssignee~'] || {};
     const firstName = ra.firstName?.localized?.pt_BR || ra.firstName?.localized?.en_US || '';
-    const lastName  = ra.lastName?.localized?.pt_BR  || ra.lastName?.localized?.en_US  || '';
-    const initials  = (firstName[0] || '') + (lastName[0] || '') || 'A';
+    const lastName = ra.lastName?.localized?.pt_BR || ra.lastName?.localized?.en_US || '';
+    const initials = (firstName[0] || '') + (lastName[0] || '') || 'A';
     return `<div class="admin-item">
       <div class="admin-avatar">${initials.toUpperCase()}</div>
       <div>
@@ -939,7 +940,7 @@ async function loadProfile() {
 
   $('profile-network-size').textContent = formatNum(data.network_size);
 
-  const views   = data.profile_views?.elements || [];
+  const views = data.profile_views?.elements || [];
   const postAna = data.post_analytics?.elements || [];
 
   let html = '';
@@ -970,9 +971,9 @@ let currentGeneratedImageBase64 = null;
 let currentGeneratedImageMime = 'image/jpeg';
 
 async function publishPost() {
-  const text       = $('post-text').value.trim();
+  const text = $('post-text').value.trim();
   const visibility = $('post-visibility').value;
-  const draft      = $('post-draft').checked;
+  const draft = $('post-draft').checked;
 
   if (!text) { showToast('Escreva o conteúdo do post antes de publicar', 'error'); return; }
 
@@ -1239,7 +1240,7 @@ function updateMediaDisplay(b64, mime, mediaType = 'image', description = null) 
   } else {
     videoEl.classList.add('hidden');
     imgEl.classList.remove('hidden');
-    
+
     const cleanB64 = b64.trim();
     const isSvg = cleanB64.startsWith('<svg') || cleanB64.includes('<?xml') || cleanB64.includes('<svg');
     if (isSvg) {
@@ -1259,14 +1260,14 @@ function updateMediaDisplay(b64, mime, mediaType = 'image', description = null) 
 }
 
 async function generatePost() {
-  const topic        = $('gen-topic') ? $('gen-topic').value.trim() : '';
-  const format       = $('gen-format') ? $('gen-format').value : 'standard';
-  const tone         = $('gen-tone') ? $('gen-tone').value : 'visionario';
-  const voice        = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
-  const objective    = $('gen-content-objective') ? $('gen-content-objective').value : 'corporativo_sales';
-  const webResearch  = $('gen-web-research') ? $('gen-web-research').checked : false;
+  const topic = $('gen-topic') ? $('gen-topic').value.trim() : '';
+  const format = $('gen-format') ? $('gen-format').value : 'standard';
+  const tone = $('gen-tone') ? $('gen-tone').value : 'visionario';
+  const voice = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
+  const objective = $('gen-content-objective') ? $('gen-content-objective').value : 'corporativo_sales';
+  const webResearch = $('gen-web-research') ? $('gen-web-research').checked : false;
   const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'photo_pure';
-  const artStyle     = $('gen-art-style') ? $('gen-art-style').value : 'auto';
+  const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
 
   if (!topic) { showToast('Insira um tema para gerar o post', 'error'); return; }
 
@@ -1305,7 +1306,7 @@ async function generatePost() {
     if (ok && data && data.content) {
       if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
       if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
-      
+
       // Inject Text
       if ($('gen-text-content')) $('gen-text-content').textContent = data.content;
       const editableText = $('gen-editable-text');
@@ -1317,10 +1318,10 @@ async function generatePost() {
         };
         if ($('live-editor-box')) $('live-editor-box').classList.remove('hidden');
       }
-      
+
       // Inject Image or Video
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || currentMediaMode, data.image_description);
-      
+
       if ($('gen-chars')) $('gen-chars').textContent = `${data.char_count || data.content.length} caracteres`;
       if ($('gen-meta')) $('gen-meta').classList.remove('hidden');
       if ($('gen-actions')) $('gen-actions').classList.remove('hidden');
@@ -1400,7 +1401,7 @@ function openScheduleModal() {
   switchTab('calendar');
   if ($('sched-topic')) $('sched-topic').value = topic;
   if ($('sched-text')) $('sched-text').value = text;
-  
+
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
@@ -1417,11 +1418,11 @@ async function regenerateMediaFromText() {
   const revisedText = $('gen-editable-text') ? $('gen-editable-text').value.trim() : '';
   if (!revisedText) { showToast('Escreva ou revise o texto antes de re-gerar a mídia', 'error'); return; }
 
-  const topic        = $('gen-topic') ? $('gen-topic').value.trim() : '';
-  const tone         = $('gen-tone') ? $('gen-tone').value : '';
-  const objective    = $('gen-content-objective') ? $('gen-content-objective').value : '';
+  const topic = $('gen-topic') ? $('gen-topic').value.trim() : '';
+  const tone = $('gen-tone') ? $('gen-tone').value : '';
+  const objective = $('gen-content-objective') ? $('gen-content-objective').value : '';
   const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'photo_pure';
-  const artStyle     = $('gen-art-style') ? $('gen-art-style').value : 'auto';
+  const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'auto';
 
   const btn = $('regenerate-media-btn');
   if (btn) {
