@@ -709,9 +709,9 @@ function switchTab(tab) {
   if (tab === 'analytics') loadAnalytics();
   if (tab === 'followers') loadFollowers();
   if (tab === 'org') { loadOrg(); loadBrandDNASettings(); }
-  if (tab === 'calendar') loadScheduledPosts();
+  if (tab === 'calendar') { loadScheduledPosts(); restoreCachedWeeklyPack(); }
   if (tab === 'profile') loadProfile();
-  if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); }
+  if (tab === 'posts') { loadPostsOrgInfo(); loadDrafts(); loadPublishedPosts(); }
   if (tab === 'studio') loadAutoTopics();
   if (tab === 'ai-settings') { loadAIConfig(); loadLinkedInConfig(); }
 }
@@ -1186,26 +1186,116 @@ async function loadDrafts() {
   if (!draftsContainer) return;
 
   const { ok, data } = await apiFetch('/api/posts/drafts');
+  const badge = $('drafts-count-badge');
   if (ok && Array.isArray(data) && data.length > 0) {
+    if (badge) badge.textContent = String(data.length);
     cachedDraftsById = {};
     data.forEach(d => { cachedDraftsById[d.id] = d; });
-    draftsContainer.innerHTML = data.map(d => `
+    draftsContainer.innerHTML = data.map(d => {
+      const originLabel = d.format_type === 'weekly_pack'
+        ? 'Semana Editorial'
+        : d.format_type === 'manual_draft'
+          ? 'Rascunho Manual'
+          : 'Estúdio IA';
+      return `
       <div class="draft-card">
         <div class="draft-header">
-          <span class="draft-topic">${escapeHtml(d.topic || 'Criativo sem título')}</span>
+          <span class="draft-topic">
+            <span style="font-size:10px; background:rgba(158,255,0,0.14); color:#9EFF00; padding:2px 7px; border-radius:8px; margin-right:6px; font-weight:700;">${escapeHtml(originLabel)}</span>
+            ${escapeHtml(d.topic || 'Criativo sem título')}
+          </span>
           <span class="draft-date">${d.created_at ? new Date(d.created_at).toLocaleDateString('pt-BR') : ''}</span>
         </div>
-        <div class="draft-snippet">${escapeHtml(d.post_text ? d.post_text.substring(0, 140) + '...' : '')}</div>
+        <div class="draft-snippet">${escapeHtml(d.post_text ? d.post_text.substring(0, 180) + (d.post_text.length > 180 ? '...' : '') : '')}</div>
         <div class="draft-actions">
           <button class="btn-mini primary" onclick="useDraftById(${Number(d.id)})">Usar no Post</button>
+          <button class="btn-mini" onclick="openDraftInStudio(${Number(d.id)})">Abrir no Estúdio</button>
           <button class="btn-mini danger" onclick="deleteDraftItem(${Number(d.id)})">Excluir</button>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
   } else {
-    draftsContainer.innerHTML = '<div class="empty-state"><p>Nenhum rascunho guardado ainda.</p></div>';
+    if (badge) badge.textContent = '0';
+    draftsContainer.innerHTML = '<div class="empty-state"><p>Nenhum rascunho guardado ainda. Gere um post no Estúdio IA ou na Semana Editorial.</p></div>';
   }
 }
+
+function openDraftInStudio(id) {
+  const draft = cachedDraftsById[id];
+  if (!draft) return;
+  switchTab('studio');
+  switchStudio('generate');
+  if ($('gen-topic')) $('gen-topic').value = draft.topic || '';
+  if ($('gen-editable-text')) $('gen-editable-text').value = draft.post_text || '';
+  if ($('gen-text-content')) $('gen-text-content').textContent = draft.post_text || '';
+  if ($('gen-empty-state')) $('gen-empty-state').classList.add('hidden');
+  if ($('gen-output-content')) $('gen-output-content').classList.remove('hidden');
+  showToast('Rascunho aberto no Estúdio IA!', 'info');
+}
+window.openDraftInStudio = openDraftInStudio;
+
+async function loadPublishedPosts() {
+  const container = $('published-posts-list');
+  const badge = $('published-count-badge');
+  if (!container) return;
+  container.innerHTML = '<div class="empty-state"><p class="chip-loading">Sincronizando publicações da página VisionAI no LinkedIn...</p></div>';
+
+  const { ok, data } = await apiFetch('/api/posts/published?count=20');
+  if (!ok) {
+    container.innerHTML = '<div class="empty-state"><p>Erro ao consultar posts publicados.</p></div>';
+    return;
+  }
+  const posts = data.posts || [];
+  if (badge) badge.textContent = String(posts.length);
+
+  if (!posts.length) {
+    const diag = data.diagnostics || {};
+    const detail = (!data.linkedin_ok && diag.status)
+      ? `LinkedIn API retornou HTTP ${diag.status}. Verifique permissões do app corporativo em Config IA & APIs.`
+      : 'Nenhum post publicado retornado para esta página corporativa ainda.';
+    container.innerHTML = `<div class="empty-state"><p>${escapeHtml(detail)}</p></div>`;
+    return;
+  }
+
+  container.innerHTML = posts.map(p => {
+    const dt = p.created_at ? new Date(p.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const state = (p.lifecycle_state || 'PUBLISHED').toUpperCase();
+    const stateColor = state === 'PUBLISHED' ? '#9EFF00' : '#f59e0b';
+    const stateBg = state === 'PUBLISHED' ? 'rgba(21,128,61,0.2)' : 'rgba(245,158,11,0.2)';
+    const snippet = (p.text || '(Post sem texto / apenas mídia)').substring(0, 260);
+    return `
+      <div class="draft-card" style="border-left: 3px solid ${stateColor};">
+        <div class="draft-header">
+          <span class="draft-topic">
+            <span style="font-size:10px; background:${stateBg}; color:${stateColor}; padding:2px 8px; border-radius:8px; margin-right:6px; font-weight:700;">${escapeHtml(state)}</span>
+            ${dt ? escapeHtml(dt) : 'LinkedIn'}
+          </span>
+          <span class="draft-date">${escapeHtml(p.visibility || 'PUBLIC')}</span>
+        </div>
+        <div class="draft-snippet" style="white-space:pre-wrap;">${escapeHtml(snippet)}${(p.text || '').length > 260 ? '...' : ''}</div>
+        <div class="draft-actions">
+          ${p.url ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" class="btn-mini primary" style="text-decoration:none;">🔗 Abrir no LinkedIn</a>` : ''}
+          ${p.urn ? `<button class="btn-mini danger" onclick="deletePublishedPost('${escapeHtml(p.urn)}')">Excluir do LinkedIn</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function deletePublishedPost(urn) {
+  if (!urn || !confirm('Tem certeza que deseja excluir este post permanentemente da página VisionAI no LinkedIn?')) return;
+  const { ok, data } = await apiFetch('/api/posts', {
+    method: 'DELETE',
+    body: JSON.stringify({ post_urn: urn }),
+  });
+  if (ok && data?.ok) {
+    showToast('Post removido do LinkedIn.', 'success');
+    loadPublishedPosts();
+  } else {
+    showToast('Não foi possível excluir o post no LinkedIn.', 'error');
+  }
+}
+window.loadPublishedPosts = loadPublishedPosts;
+window.deletePublishedPost = deletePublishedPost;
 
 async function deleteDraftItem(id) {
   if (!confirm('Deseja excluir este rascunho?')) return;
@@ -2188,38 +2278,63 @@ window.refreshLinkedInTokenAction = refreshLinkedInTokenAction;
 // ═══════════════════════════════════════════════════════ MARKETING ATIVO (WEEKLY PACK)
 let cachedWeeklyPack = [];
 
+function renderWeeklyPackItems(items) {
+  const container = $('weekly-pack-container');
+  if (!container || !Array.isArray(items) || !items.length) return;
+  container.innerHTML = items.map((item, idx) => `
+    <div class="card mb-3" style="background:rgba(15,23,42,0.85); border-left:4px solid #9EFF00;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div>
+          <span class="chip-badge" style="background:rgba(21,128,61,0.2); color:#9EFF00; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700;">${escapeHtml(item.day_label)} · ${escapeHtml(item.mix_label)}</span>
+          <span class="chip-badge" style="background:rgba(255,255,255,0.08); color:#e2e8f0; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700; margin-left:6px;">Nota: ${item.quality_score}/10</span>
+          ${item.draft_id ? `<span class="chip-badge" style="background:rgba(59,130,246,0.18); color:#93c5fd; padding:3px 9px; border-radius:10px; font-size:11px; margin-left:6px;">Salvo nos Rascunhos</span>` : ''}
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-secondary btn-sm" onclick="editWeeklyPackItem(${idx})">✏️ Abrir no Estúdio</button>
+          <button class="btn-primary btn-sm" onclick="approveAndScheduleWeeklyItem(${idx})">📅 Aprovar e Agendar</button>
+        </div>
+      </div>
+      <div style="font-size:13px; white-space:pre-wrap; color:#e2e8f0; background:rgba(2,6,23,0.6); padding:12px; border-radius:8px; line-height:1.55;">${escapeHtml(item.content)}</div>
+    </div>
+  `).join('');
+}
+
+function restoreCachedWeeklyPack() {
+  if (cachedWeeklyPack.length) {
+    renderWeeklyPackItems(cachedWeeklyPack);
+    return;
+  }
+  try {
+    const raw = localStorage.getItem('visionai_last_weekly_pack');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) {
+        cachedWeeklyPack = parsed;
+        renderWeeklyPackItems(cachedWeeklyPack);
+      }
+    }
+  } catch (e) {}
+}
+
 async function generateWeeklyPackAction() {
   const btn = $('btn-generate-weekly-pack');
   const container = $('weekly-pack-container');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando 3 posts + Quality Gate (~15s)...'; }
-  if (container) container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Montando semana editorial 70/20/10 com revisão automática de qualidade...</p></div>';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando 3 posts em paralelo + Quality Gate (~8s)...'; }
+  if (container) container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Montando semana editorial 70/20/10 em paralelo com revisão automática de qualidade...</p></div>';
 
   try {
     const { ok, data } = await apiFetch('/api/ai/weekly-pack?posts_count=3', { method: 'POST' });
     if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar Semana Editorial (3 Posts)'; }
     if (!ok || !data.items || !data.items.length) {
-      if (container) container.innerHTML = '<div class="empty-state"><p>Não foi possível gerar o pacote semanal. Verifique a chave de IA em Admin &amp; APIs.</p></div>';
+      if (container) container.innerHTML = '<div class="empty-state"><p>Não foi possível gerar o pacote semanal. Verifique a chave de IA em Config IA &amp; APIs.</p></div>';
       return;
     }
     cachedWeeklyPack = data.items;
-    if (container) {
-      container.innerHTML = cachedWeeklyPack.map((item, idx) => `
-        <div class="card mb-3" style="background:rgba(15,23,42,0.85); border-left:4px solid #9EFF00;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <div>
-              <span class="chip-badge" style="background:rgba(21,128,61,0.2); color:#9EFF00; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700;">${escapeHtml(item.day_label)} · ${escapeHtml(item.mix_label)}</span>
-              <span class="chip-badge" style="background:rgba(255,255,255,0.08); color:#e2e8f0; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:700; margin-left:6px;">Nota: ${item.quality_score}/10</span>
-            </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn-secondary btn-sm" onclick="editWeeklyPackItem(${idx})">✏️ Abrir no Estúdio</button>
-              <button class="btn-primary btn-sm" onclick="approveAndScheduleWeeklyItem(${idx})">📅 Aprovar e Agendar</button>
-            </div>
-          </div>
-          <div style="font-size:13px; white-space:pre-wrap; color:#e2e8f0; background:rgba(2,6,23,0.6); padding:12px; border-radius:8px; line-height:1.55;">${escapeHtml(item.content)}</div>
-        </div>
-      `).join('');
-    }
-    showToast(`Semana editorial gerada (${cachedWeeklyPack.length} posts revisados)!`, 'success');
+    try { localStorage.setItem('visionai_last_weekly_pack', JSON.stringify(cachedWeeklyPack)); } catch (e) {}
+    renderWeeklyPackItems(cachedWeeklyPack);
+    if (container) container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (typeof loadDrafts === 'function') loadDrafts();
+    showToast(`Semana editorial gerada (${cachedWeeklyPack.length} posts salvos nos Rascunhos)!`, 'success');
   } catch (e) {
     if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar Semana Editorial (3 Posts)'; }
     showToast('Erro de rede ao gerar semana editorial', 'error');

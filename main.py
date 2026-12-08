@@ -384,10 +384,72 @@ def get_profile_analytics(_: bool = Depends(require_auth)):
         "network_size": network.get("data", {}).get("firstDegreeSize", 0) if network.get("ok") else 0,
     }
 
+@app.get("/api/posts/published")
+def get_published_posts(count: int = 20, _: bool = Depends(require_auth)):
+    """Lista posts publicados/rascunhos na página corporativa do LinkedIn + histórico local."""
+    res = li.get_org_posts(count=max(1, min(count, 50)))
+    posts = list(res.get("posts", [])) if res.get("ok") else []
+
+    # Complementa com posts publicados via agendador local que não tenham URN listado
+    try:
+        known_urns = {p.get("urn") for p in posts if p.get("urn")}
+        with db_session() as db:
+            local_pub = (
+                db.query(ScheduledPost)
+                .filter(ScheduledPost.status.in_(["published", "PUBLISHED"]))
+                .order_by(ScheduledPost.scheduled_at.desc())
+                .limit(20)
+                .all()
+            )
+            for lp in local_pub:
+                if lp.linkedin_urn and lp.linkedin_urn in known_urns:
+                    continue
+                posts.append({
+                    "urn": lp.linkedin_urn or "",
+                    "text": lp.post_text or "",
+                    "created_at": int(lp.scheduled_at.timestamp() * 1000) if lp.scheduled_at else None,
+                    "lifecycle_state": "PUBLISHED",
+                    "visibility": "PUBLIC",
+                    "url": f"https://www.linkedin.com/feed/update/{lp.linkedin_urn}" if lp.linkedin_urn else "",
+                    "source": "local_scheduler",
+                })
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "linkedin_ok": bool(res.get("ok")),
+        "source": res.get("source", ""),
+        "count": len(posts),
+        "posts": posts,
+        "diagnostics": {
+            "status": res.get("status"),
+            "error": res.get("error", "") if not res.get("ok") else "",
+        },
+    }
+
 @app.post("/api/posts")
 def create_post(payload: PostPayload, _: bool = Depends(require_auth)):
     if payload.draft:
         result = li.create_org_post_draft(payload.text)
+        # Persiste também como rascunho local para sempre aparecer na lista de rascunhos
+        try:
+            with db_session() as db:
+                title = (payload.text or "").strip().split("\n")[0][:90] or "Rascunho manual"
+                draft = PostDraft(
+                    topic=title,
+                    format_type="manual_draft",
+                    tone="corporativo",
+                    post_text=payload.text,
+                    image_prompt="",
+                    image_base64=payload.image_base64 or "",
+                    model="manual",
+                )
+                db.add(draft)
+                db.commit()
+                result["local_draft_id"] = draft.id
+        except Exception as e:
+            print(f"Aviso ao salvar rascunho local: {e}")
     else:
         if payload.image_base64:
             is_video = payload.media_type == "video" or (payload.image_mime and "video" in payload.image_mime)
@@ -558,7 +620,29 @@ def gemini_hashtags(payload: HashtagPayload, _: bool = Depends(require_auth)):
 
 @app.post("/api/ai/weekly-pack")
 def generate_weekly_pack(posts_count: int = 3, _: bool = Depends(require_auth)):
-    return ai.generate_weekly_editorial_pack(posts_count=posts_count)
+    result = ai.generate_weekly_editorial_pack(posts_count=posts_count)
+    # Salva os posts da semana automaticamente como rascunhos locais para não se perderem
+    try:
+        items = result.get("items") or []
+        if items:
+            with db_session() as db:
+                for item in items:
+                    draft = PostDraft(
+                        topic=f"[{item.get('day_label', 'Semana')}] {(item.get('topic') or '')[:90]}",
+                        format_type="weekly_pack",
+                        tone=item.get("mix_label") or "70/20/10",
+                        post_text=item.get("content") or "",
+                        image_prompt=item.get("image_prompt") or "",
+                        image_base64="",
+                        model=item.get("model") or ai.model,
+                    )
+                    db.add(draft)
+                    db.flush()
+                    item["draft_id"] = draft.id
+                db.commit()
+    except Exception as e:
+        print(f"Aviso ao persistir semana editorial em PostDraft: {e}")
+    return result
 
 @app.post("/api/ai/analyze-analytics")
 @app.post("/api/gemini/analyze-analytics")

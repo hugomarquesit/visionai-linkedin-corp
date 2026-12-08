@@ -181,11 +181,14 @@
       <div class="page-header">
         <div>
           <h1 class="page-title">Gestão de Posts &amp; Criativos</h1>
-          <p class="page-sub">Publique, gerencie e revise posts da página VisionAi</p>
+          <p class="page-sub">Publique, revise rascunhos e acompanhe os posts já publicados na página VisionAI</p>
         </div>
+        <button class="btn-primary" id="refresh-all-posts-btn" onclick="loadPublishedPosts(); loadDrafts();">
+          🔄 Atualizar Tudo
+        </button>
       </div>
 
-      <div class="two-col-layout">
+      <div class="two-col-layout mb-4">
         <!-- Criar post -->
         <div class="card">
           <h3 class="card-title">Novo Post para LinkedIn</h3>
@@ -210,12 +213,23 @@
         <!-- Rascunhos & Criativos Salvos -->
         <div class="card">
           <div class="card-title-row">
-            <h3 class="card-title">Rascunhos &amp; Criativos Salvos</h3>
+            <h3 class="card-title">Rascunhos &amp; Criativos Salvos <span id="drafts-count-badge" class="chip-badge" style="margin-left:6px; font-size:11px; background:rgba(158,255,0,0.15); color:#9EFF00; padding:2px 8px; border-radius:10px;">0</span></h3>
             <button class="btn-mini" id="refresh-drafts-btn">🔄 Atualizar</button>
           </div>
           <div id="drafts-list" class="drafts-list">
             <div class="empty-state"><p>Nenhum rascunho guardado ainda.</p></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Posts já publicados na página LinkedIn -->
+      <div class="card">
+        <div class="card-title-row">
+          <h3 class="card-title">Posts Publicados no LinkedIn (Página Oficial) <span id="published-count-badge" class="chip-badge" style="margin-left:6px; font-size:11px; background:rgba(59,130,246,0.2); color:#93c5fd; padding:2px 8px; border-radius:10px;">0</span></h3>
+          <button class="btn-mini" id="refresh-published-btn" onclick="loadPublishedPosts()">🔄 Sincronizar LinkedIn</button>
+        </div>
+        <div id="published-posts-list" class="drafts-list">
+          <div class="empty-state"><p>Carregando posts publicados na página VisionAI...</p></div>
         </div>
       </div>
     </section>
@@ -870,22 +884,7 @@
           <h1 class="page-title">IA, Modelos &amp; API Keys</h1>
           <p class="page-sub">Troque entre modelos NVIDIA Build (NIM) e Google Gemini com adaptação automática de API e atualização de chaves em tempo real</p>
         </div>
-        <button class="btn-primary" onclick="loadAIConfig()">Actualizar</button>
-      </div>
-
-      <div class="card mb-4" style="border-left:4px solid #15803D;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
-          <div>
-            <h3 class="card-title" style="margin-bottom:4px;">⚡ Marketing Ativo — Gerar Semana Editorial (Mix 70/20/10)</h3>
-            <p style="font-size:13px; color:#94a3b8; margin:0;">Gera 3 posts técnicos prontos para revisão (Seg: Engenharia de Campo · Qua: Caso Factual · Sex: Diagnóstico 6 Semanas), já validados pelo Quality Gate editorial.</p>
-          </div>
-          <button class="btn-ai" id="btn-generate-weekly-pack" onclick="generateWeeklyPackAction()">
-            ⚡ Gerar Semana Editorial (3 Posts)
-          </button>
-        </div>
-        <div id="weekly-pack-container">
-          <div class="empty-state" style="padding:18px;"><p style="margin:0;">Clique em <b>"Gerar Semana Editorial"</b> para montar sua fila semanal com 1 clique (nada é publicado sem sua aprovação).</p></div>
-        </div>
+        <button class="btn-primary" onclick="loadAIConfig()">Atualizar</button>
       </div>
 
       <div class="two-col-layout mb-4">
@@ -1075,6 +1074,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=445"></script>
+<script src="/static/app.js?v=446"></script>
 </body>
 </html>

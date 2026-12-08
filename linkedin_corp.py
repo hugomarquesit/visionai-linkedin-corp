@@ -446,8 +446,57 @@ class LinkedInCorporate:
 
     def delete_org_post(self, post_urn: str) -> dict:
         """Apaga um post da organização."""
-        encoded = post_urn.replace(":", "%3A")
+        encoded = urllib.parse.quote(post_urn, safe="")
         return self._delete(f"/rest/posts/{encoded}")
+
+    def get_org_posts(self, count: int = 20) -> dict:
+        """Lista posts publicados/rascunhos da organização diretamente da API do LinkedIn."""
+        encoded_org = urllib.parse.quote(self.org_urn, safe="")
+        rest_path = (
+            f"/rest/posts?author={encoded_org}&q=author&count={int(count)}&sortBy=LAST_MODIFIED"
+        )
+        res = self._get(rest_path)
+        items = []
+        if res.get("ok"):
+            for el in res.get("data", {}).get("elements", []) or []:
+                urn = el.get("id", "")
+                items.append({
+                    "urn": urn,
+                    "text": el.get("commentary", "") or "",
+                    "created_at": el.get("publishedAt") or el.get("createdAt") or el.get("lastModifiedAt"),
+                    "lifecycle_state": el.get("lifecycleState", "PUBLISHED"),
+                    "visibility": el.get("visibility", "PUBLIC"),
+                    "url": f"https://www.linkedin.com/feed/update/{urn}" if urn else "",
+                    "source": "linkedin_rest",
+                })
+            return {"ok": True, "posts": items, "source": "rest_posts"}
+
+        # Fallback legado /v2/ugcPosts
+        v2_res = self._get_legacy_v2(
+            f"/v2/ugcPosts?q=authors&authors=List({encoded_org})&count={int(count)}"
+        )
+        if v2_res.get("ok"):
+            for el in v2_res.get("data", {}).get("elements", []) or []:
+                urn = el.get("id", "")
+                specific = (el.get("specificContent") or {}).get("com.linkedin.ugc.ShareContent") or {}
+                text = (specific.get("shareCommentary") or {}).get("text", "")
+                items.append({
+                    "urn": urn,
+                    "text": text,
+                    "created_at": (el.get("created") or {}).get("time"),
+                    "lifecycle_state": el.get("lifecycleState", "PUBLISHED"),
+                    "visibility": "PUBLIC",
+                    "url": f"https://www.linkedin.com/feed/update/{urn}" if urn else "",
+                    "source": "linkedin_v2",
+                })
+            return {"ok": True, "posts": items, "source": "v2_ugc"}
+
+        return {
+            "ok": False,
+            "posts": [],
+            "status": res.get("status"),
+            "error": (res.get("error") or v2_res.get("error") or "")[:240],
+        }
 
     def _upload_image(self, image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
         """

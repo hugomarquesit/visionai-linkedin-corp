@@ -361,9 +361,12 @@ class GeminiStudio:
             },
         ]
 
+        from concurrent.futures import ThreadPoolExecutor
+
         now = datetime.datetime.now()
-        pack_items: List[dict] = []
-        for slot in slots[: max(1, min(posts_count, len(slots)))]:
+        selected_slots = slots[: max(1, min(posts_count, len(slots)))]
+
+        def _build_slot(slot: dict) -> dict:
             target_dt = (now + datetime.timedelta(days=slot["offset_days"])).replace(hour=9, minute=0, second=0, microsecond=0)
             res = self.generate_post(
                 topic=slot["topic"],
@@ -376,7 +379,7 @@ class GeminiStudio:
                 overlay_style="photo_pure",
                 art_style="photo",
             )
-            pack_items.append({
+            return {
                 "day_label": slot["day_label"],
                 "suggested_datetime": target_dt.strftime("%Y-%m-%dT%H:%M"),
                 "mix_label": slot["mix_label"],
@@ -387,7 +390,10 @@ class GeminiStudio:
                 "quality_score": res.get("quality_score", 8.0),
                 "quality_notes": res.get("quality_notes", []),
                 "model": res.get("model", self.model),
-            })
+            }
+
+        with ThreadPoolExecutor(max_workers=len(selected_slots)) as pool:
+            pack_items = list(pool.map(_build_slot, selected_slots))
 
         return {"ok": True, "count": len(pack_items), "items": pack_items, "model": self.model}
 
