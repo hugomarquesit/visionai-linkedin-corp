@@ -71,22 +71,27 @@ async function apiFetch(path, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ RADAR DE TENDÊNCIAS DA WEB & RECURSOS AVANÇADOS
 let cachedWebTrends = [];
-let isLoadingWebTrends = false;
+let webTrendsReqSeq = 0;
 let cachedExtractedPosts = [];
 let currentSourceUrl = '';
 
 async function loadWebTrends(query = '', forceRefresh = false) {
-  if (isLoadingWebTrends) return;
+  const mySeq = ++webTrendsReqSeq;
   const container = $('web-trends-panel-container') || $('web-trends-container');
   const btn = $('btn-fetch-web-trends-panel') || $('btn-fetch-web-trends');
+  const searchBtn = $('btn-search-web-news');
   if (!container) return;
-  isLoadingWebTrends = true;
 
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = '⏳ Escaneando a Web...';
   }
-  container.innerHTML = '<div class="empty-state"><p class="chip-loading">✦ Buscando notícias reais na web e sintetizando insights B2B com o modelo de IA ativo...</p></div>';
+  if (searchBtn) {
+    searchBtn.disabled = true;
+    searchBtn.innerHTML = '⏳ Buscando...';
+  }
+  const qLabel = query ? ` para "${escapeHtml(query)}"` : '';
+  container.innerHTML = `<div class="empty-state"><p class="chip-loading">✦ Varrendo Bing News, Google News e Hacker News${qLabel} e sintetizando insights B2B...</p></div>`;
 
   try {
     let url = '/api/ai/web-trends?';
@@ -94,26 +99,23 @@ async function loadWebTrends(query = '', forceRefresh = false) {
     if (forceRefresh) url += `refresh=true&`;
 
     const { ok, data } = await apiFetch(url);
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '🌐 Varredura Nova na Web';
-    }
+    if (mySeq !== webTrendsReqSeq) return; // Ignora resposta antiga se o usuário fez busca mais nova
 
-    if (ok && data.trends && Array.isArray(data.trends)) {
+    if (btn) { btn.disabled = false; btn.innerHTML = '🌐 Varredura Nova na Web'; }
+    if (searchBtn) { searchBtn.disabled = false; searchBtn.innerHTML = '🌐 Buscar na Web (Notícias & Fontes)'; }
+
+    if (ok && data.trends && Array.isArray(data.trends) && data.trends.length > 0) {
       cachedWebTrends = data.trends;
       renderTrendsList(data.trends);
-      showToast(`${data.trends.length} sugestões inéditas carregadas!`, 'success');
+      showToast(`${data.trends.length} resultados reais encontrados${query ? ' para "' + query + '"' : ''}!`, 'success');
     } else {
-      container.innerHTML = '<div class="empty-state"><p>Nenhuma tendência encontrada. Clique em "Varredura Nova na Web" para buscar na internet.</p></div>';
+      container.innerHTML = `<div class="empty-state"><p>Nenhuma tendência encontrada${qLabel}. Tente outro termo ou clique em "🌐 Buscar na Web".</p></div>`;
     }
   } catch (e) {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '🌐 Varredura Nova na Web';
-    }
+    if (mySeq !== webTrendsReqSeq) return;
+    if (btn) { btn.disabled = false; btn.innerHTML = '🌐 Varredura Nova na Web'; }
+    if (searchBtn) { searchBtn.disabled = false; searchBtn.innerHTML = '🌐 Buscar na Web (Notícias & Fontes)'; }
     container.innerHTML = '<div class="empty-state"><p>Erro de conexão ao buscar notícias.</p></div>';
-  } finally {
-    isLoadingWebTrends = false;
   }
 }
 
@@ -207,7 +209,12 @@ async function loadHuggingFacePapersAction(query = '') {
       renderTrendsList(cachedWebTrends);
       showToast(`${data.papers.length} Papers com prévia de PDF em PT-BR carregados!`, 'success');
     } else {
-      container.innerHTML = '<div class="empty-state"><p>Nenhum paper encontrado para este tema. Tente outra palavra-chave.</p></div>';
+      if (query) {
+        showToast(`Sem papers no ArXiv para "${query}" — buscando notícias e fontes na Web...`, 'info');
+        loadWebTrends(query, true);
+      } else {
+        container.innerHTML = '<div class="empty-state"><p>Nenhum paper encontrado para este tema. Tente outra palavra-chave.</p></div>';
+      }
     }
   } catch (e) {
     container.innerHTML = '<div class="empty-state"><p>Erro de conexão ao buscar Papers do HuggingFace.</p></div>';
