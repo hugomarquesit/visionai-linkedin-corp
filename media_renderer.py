@@ -1,6 +1,8 @@
 """
-Visual, SVG, and PDF Carousel rendering for VisionAI Corporate LinkedIn Manager.
-Isolates PIL/CairoSVG/pypdf graphics from LLM prompt orchestration.
+Visual, SVG, and PDF Carousel rendering aligned with https://visionai.com.br.
+Design system:
+- Light-First Swiss-Industrial (`swiss_light`): #FFFFFF / #F4F6F9, ink #0F172A, forest green #15803D.
+- Dark Technical Console (`edge_console`): #0D1117 / #161B22, white ink, surgical electric lime #9EFF00.
 """
 
 import base64
@@ -12,24 +14,57 @@ from typing import Dict, List, Optional, Tuple
 from PIL import Image
 
 BRAND_PALETTE = {
-    "primary": "#00E5FF",
-    "accent": "#9EFF00",
-    "secondary": "#0055FF",
-    "dark_bg": "#050811",
-    "card_bg": "#0f172a",
+    "light_bg": "#FFFFFF",
+    "light_surface": "#F4F6F9",
+    "light_ink": "#0F172A",
+    "light_muted": "#475569",
+    "light_border": "#E2E8F0",
+    "forest_green": "#15803D",
+    "dark_bg": "#0D1117",
+    "dark_surface": "#161B22",
+    "dark_border": "#30363D",
+    "dark_ink": "#FFFFFF",
+    "dark_muted": "#94A3B8",
+    "vision_lime": "#9EFF00",
 }
 
-CAROUSEL_THEMES: Dict[str, Tuple[str, str, str]] = {
-    "cyberpunk_neon": ("#030712", "#0f172a", "#9EFF00"),
-    "editorial_magazine": ("#090d16", "#161f33", "#00E5FF"),
-    "ad_banner": ("#050811", "#0c1e38", "#9EFF00"),
-    "corporate_blue": ("#061020", "#0e2240", "#38BDF8"),
-    "photo_pure": ("#050811", "#0f172a", "#9EFF00"),
+CAROUSEL_THEMES: Dict[str, Dict[str, str]] = {
+    "swiss_light": {
+        "bg": "#FFFFFF",
+        "surface": "#F4F6F9",
+        "border": "#E2E8F0",
+        "ink": "#0F172A",
+        "muted": "#475569",
+        "accent": "#15803D",
+        "accent_soft": "#DCFCE7",
+        "pill_bg": "#0F172A",
+        "pill_ink": "#FFFFFF",
+        "is_dark": "0",
+    },
+    "edge_console": {
+        "bg": "#0D1117",
+        "surface": "#161B22",
+        "border": "#30363D",
+        "ink": "#FFFFFF",
+        "muted": "#94A3B8",
+        "accent": "#9EFF00",
+        "accent_soft": "rgba(158,255,0,0.12)",
+        "pill_bg": "#9EFF00",
+        "pill_ink": "#090A0D",
+        "is_dark": "1",
+    },
 }
+
+# Backward-compat aliases for legacy callers
+CAROUSEL_THEMES["photo_pure"] = CAROUSEL_THEMES["swiss_light"]
+CAROUSEL_THEMES["editorial_card"] = CAROUSEL_THEMES["swiss_light"]
+CAROUSEL_THEMES["editorial_magazine"] = CAROUSEL_THEMES["swiss_light"]
+CAROUSEL_THEMES["edge_cctv_badge"] = CAROUSEL_THEMES["edge_console"]
+CAROUSEL_THEMES["cyberpunk_neon"] = CAROUSEL_THEMES["edge_console"]
+CAROUSEL_THEMES["ad_banner"] = CAROUSEL_THEMES["swiss_light"]
 
 
 def load_official_logo_b64() -> str:
-    """Loads the brand logo from local corporate/ or container /app path."""
     candidates = [
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png"),
         "/app/logo.png",
@@ -47,7 +82,6 @@ def load_official_logo_b64() -> str:
 
 
 def wrap_svg_tspans(text: str, max_chars: int, x: int, dy: int, max_lines: int = 6) -> str:
-    """Wraps plain text into escaped SVG <tspan> lines."""
     words = (text or "").split()
     lines: List[str] = []
     curr = ""
@@ -68,58 +102,42 @@ def wrap_svg_tspans(text: str, max_chars: int, x: int, dy: int, max_lines: int =
     )
 
 
-def generate_svg_banner(title: str, brand_dna: dict, category: str = "VisionAI Insights") -> str:
-    """Generates a 1200x630 corporate SVG banner encoded as base64."""
+def generate_svg_banner(title: str, brand_dna: dict, category: str = "Engenharia de IA") -> str:
+    """Clean Swiss-Industrial 1200x630 fallback card matching visionai.com.br light aesthetic."""
     logo_b64 = load_official_logo_b64()
     logo_tag = (
-        f'<image href="data:image/png;base64,{logo_b64}" x="0" y="0" width="44" height="44"/>'
+        f'<image href="data:image/png;base64,{logo_b64}" x="0" y="0" width="40" height="40"/>'
         if logo_b64
-        else '<rect x="0" y="0" width="44" height="44" rx="10" fill="url(#vision-grad)"/>'
+        else '<rect x="0" y="0" width="40" height="40" rx="8" fill="#0F172A"/>'
     )
 
-    first_line = (title or "VisionAI Insights").strip().split("\n")[0]
+    first_line = (title or "Visão computacional na operação real.").strip().split("\n")[0]
     clean_title = first_line.replace("#", "").replace("**", "").strip()
     if len(clean_title) > 85:
         clean_title = clean_title[:82] + "..."
 
-    company = html.escape(brand_dna.get("company_name", "VisionAI").upper())
+    company = html.escape(brand_dna.get("company_name", "VisionAI"))
     website = html.escape(
         brand_dna.get("website_url", "visionai.com.br")
         .replace("https://", "")
         .replace("http://", "")
         .rstrip("/")
     )
-    industry = html.escape(brand_dna.get("industry", "Inteligência Artificial & Edge AI")[:60])
-    accent = BRAND_PALETTE["accent"]
-    secondary = BRAND_PALETTE["secondary"]
-    title_tspans = wrap_svg_tspans(clean_title, max_chars=34, x=130, dy=52, max_lines=3)
+    title_tspans = wrap_svg_tspans(clean_title, max_chars=32, x=90, dy=58, max_lines=3)
 
     svg_code = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#050505"/>
-      <stop offset="50%" stop-color="{BRAND_PALETTE['card_bg']}"/>
-      <stop offset="100%" stop-color="#111111"/>
-    </linearGradient>
-    <linearGradient id="vision-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{accent}"/>
-      <stop offset="100%" stop-color="{secondary}"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect x="80" y="75" width="1040" height="480" rx="24" fill="rgba(255,255,255,0.04)" stroke="rgba(158,255,0,0.28)" stroke-width="1.5"/>
-  <g transform="translate(130, 120)">
+  <rect width="1200" height="630" fill="{BRAND_PALETTE['light_bg']}"/>
+  <rect x="44" y="44" width="1112" height="542" rx="16" fill="{BRAND_PALETTE['light_surface']}" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1.5"/>
+  <g transform="translate(90, 92)">
     {logo_tag}
-    <text x="58" y="31" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="26" fill="#ffffff">{company}</text>
+    <text x="54" y="29" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="24" fill="{BRAND_PALETTE['light_ink']}">{company}</text>
   </g>
-  <g transform="translate(880, 125)">
-    <rect width="195" height="34" rx="17" fill="rgba(158,255,0,0.12)" stroke="rgba(158,255,0,0.45)" stroke-width="1.5"/>
-    <text x="97" y="22" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="11" fill="{accent}" text-anchor="middle">{html.escape(category.upper()[:24])}</text>
-  </g>
-  <text x="130" y="245" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="40" fill="#f8fafc">{title_tspans}</text>
-  <rect x="130" y="455" width="150" height="4" rx="2" fill="url(#vision-grad)"/>
-  <text x="130" y="500" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="16" fill="#94a3b8">{industry}</text>
-  <text x="1070" y="500" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="15" fill="{accent}" text-anchor="end">{website} ✦</text>
+  <text x="1110" y="121" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{html.escape(category[:32])}</text>
+  <line x1="90" y1="158" x2="1110" y2="158" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1"/>
+  <text x="90" y="248" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="46" fill="{BRAND_PALETTE['light_ink']}">{title_tspans}</text>
+  <rect x="90" y="468" width="72" height="4" rx="2" fill="{BRAND_PALETTE['forest_green']}"/>
+  <text x="90" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="16" fill="{BRAND_PALETTE['light_muted']}">Engenharia de IA desenvolvida no Brasil · Edge local &lt;50ms · 24/7</text>
+  <text x="1110" y="520" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{BRAND_PALETTE['light_ink']}" text-anchor="end">{website}</text>
 </svg>"""
     return base64.b64encode(svg_code.encode("utf-8")).decode("utf-8")
 
@@ -128,16 +146,21 @@ def composite_creative(
     raw_img_bytes: bytes,
     pt_headline: str,
     brand_dna: dict,
-    category: str = "VisionAI Insights",
+    category: str = "Edge local / RTSP",
     overlay_style: str = "photo_pure",
 ) -> Tuple[str, str]:
-    """Optimizes a pure photo or composites an editorial/ad-banner SVG overlay onto it."""
+    """
+    Applies VisionAI framing discipline:
+    - photo_pure (default): clean edge-to-edge documentary photography (zero text overlays).
+    - edge_cctv_badge: clean raw photo + single sober dark top-left status pill (#0D1117 + #9EFF00 dot), matching visionai.com.br Hero.
+    - editorial_card / editorial_magazine / ad_banner: crisp Swiss-industrial bottom footer bar, no neon glow.
+    """
     if overlay_style == "photo_pure":
         try:
             img = Image.open(io.BytesIO(raw_img_bytes))
             img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
             out = io.BytesIO()
-            img.convert("RGB").save(out, format="JPEG", quality=85)
+            img.convert("RGB").save(out, format="JPEG", quality=88)
             return base64.b64encode(out.getvalue()).decode("utf-8"), "image/jpeg"
         except Exception:
             return base64.b64encode(raw_img_bytes).decode("utf-8"), "image/jpeg"
@@ -145,66 +168,43 @@ def composite_creative(
     try:
         import cairosvg
 
-        bg = Image.open(io.BytesIO(raw_img_bytes)).convert("RGB").resize((1200, 630), Image.Resampling.LANCZOS)
-        logo_b64 = load_official_logo_b64()
-        company_upper = html.escape(brand_dna.get("company_name", "VisionAI").upper())
+        bg = Image.open(io.BytesIO(raw_img_bytes)).convert("RGB").resize((1200, 675), Image.Resampling.LANCZOS)
         website = html.escape(
             brand_dna.get("website_url", "visionai.com.br")
             .replace("https://", "")
             .replace("http://", "")
             .rstrip("/")
         )
-        industry = html.escape(brand_dna.get("industry", "IA & Edge Computing")[:55])
-        headline_clean = (pt_headline or "").strip().split("\n")[0].replace("#", "").replace("**", "").strip()
-        if len(headline_clean) > 78:
-            headline_clean = headline_clean[:75] + "..."
+        company = html.escape(brand_dna.get("company_name", "VisionAI"))
+        badge_label = html.escape((category or "Edge local · RTSP")[:28])
 
-        accent = BRAND_PALETTE["accent"]
-        tspans = wrap_svg_tspans(headline_clean, max_chars=38, x=60, dy=46, max_lines=3)
-        logo_tag = (
-            f'<image href="data:image/png;base64,{logo_b64}" x="60" y="38" width="42" height="42"/>'
-            if logo_b64
-            else ""
-        )
-
-        if overlay_style == "editorial_magazine":
-            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
-  <defs>
-    <linearGradient id="fade" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="rgba(5,8,17,0.15)"/>
-      <stop offset="55%" stop-color="rgba(5,8,17,0.35)"/>
-      <stop offset="100%" stop-color="rgba(5,8,17,0.92)"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#fade)"/>
-  <rect x="60" y="42" width="210" height="32" rx="16" fill="rgba(5,8,17,0.75)" stroke="{accent}" stroke-width="1.2"/>
-  <text x="165" y="63" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="12" fill="{accent}" text-anchor="middle">{html.escape(category.upper()[:24])}</text>
-  <text x="60" y="470" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="36" fill="#ffffff">{tspans}</text>
-  <text x="1140" y="595" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{accent}" text-anchor="end">{company_upper} · {website}</text>
+        if overlay_style == "edge_cctv_badge":
+            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675">
+  <rect x="32" y="28" width="290" height="38" rx="8" fill="rgba(13,17,23,0.88)" stroke="rgba(48,54,61,0.9)" stroke-width="1"/>
+  <circle cx="54" cy="47" r="5" fill="{BRAND_PALETTE['vision_lime']}"/>
+  <text x="70" y="52" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="14" fill="#FFFFFF">{badge_label}</text>
+  <rect x="1030" y="618" width="138" height="30" rx="6" fill="rgba(13,17,23,0.82)"/>
+  <text x="1099" y="638" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="13" fill="#FFFFFF" text-anchor="middle">{company}</text>
 </svg>"""
         else:
-            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
-  <defs>
-    <linearGradient id="fade" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="rgba(5,8,17,0.85)"/>
-      <stop offset="60%" stop-color="rgba(5,8,17,0.55)"/>
-      <stop offset="100%" stop-color="rgba(5,8,17,0.92)"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#fade)"/>
-  {logo_tag}
-  <text x="{114 if logo_b64 else 60}" y="68" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="24" fill="#ffffff">{company_upper}</text>
-  <text x="60" y="390" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="38" fill="#ffffff">{tspans}</text>
-  <rect x="60" y="545" width="130" height="4" rx="2" fill="{accent}"/>
-  <text x="60" y="588" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="15" fill="#cbd5e1">{industry}</text>
-  <text x="1140" y="588" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="15" fill="{accent}" text-anchor="end">{website} ✦</text>
+            headline_clean = (pt_headline or "").strip().split("\n")[0].replace("#", "").replace("**", "").strip()
+            if len(headline_clean) > 76:
+                headline_clean = headline_clean[:73] + "..."
+            tspans = wrap_svg_tspans(headline_clean, max_chars=46, x=48, dy=34, max_lines=2)
+            overlay_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675">
+  <rect x="0" y="525" width="1200" height="150" fill="rgba(255,255,255,0.96)"/>
+  <line x1="0" y1="525" x2="1200" y2="525" stroke="{BRAND_PALETTE['light_border']}" stroke-width="1.5"/>
+  <rect x="48" y="544" width="6" height="92" rx="3" fill="{BRAND_PALETTE['forest_green']}"/>
+  <text x="72" y="576" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="26" fill="{BRAND_PALETTE['light_ink']}">{tspans}</text>
+  <text x="72" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="14" fill="{BRAND_PALETTE['light_muted']}">{company} · Engenharia de IA Aplicada</text>
+  <text x="1152" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{BRAND_PALETTE['forest_green']}" text-anchor="end">{website}</text>
 </svg>"""
 
         overlay_png = cairosvg.svg2png(bytestring=overlay_svg.encode("utf-8"))
         overlay_img = Image.open(io.BytesIO(overlay_png)).convert("RGBA")
         composed = Image.alpha_composite(bg.convert("RGBA"), overlay_img).convert("RGB")
         out = io.BytesIO()
-        composed.save(out, format="JPEG", quality=88)
+        composed.save(out, format="JPEG", quality=90)
         return base64.b64encode(out.getvalue()).decode("utf-8"), "image/jpeg"
     except Exception as e:
         print(f"Aviso ao compor criativo: {e} — usando foto original")
@@ -214,15 +214,19 @@ def composite_creative(
 def render_carousel_pdf(
     slides: List[dict],
     brand_dna: dict,
-    overlay_style: str = "cyberpunk_neon",
+    overlay_style: str = "swiss_light",
     slide_images: Optional[Dict[int, Tuple[str, str]]] = None,
 ) -> Tuple[str, List[str]]:
-    """Renders slide definitions into a merged LinkedIn PDF (base64) plus per-slide PNG previews (base64)."""
+    """
+    Renders a LinkedIn PDF carousel using VisionAI's real design system:
+    - Distinct slide layouts: Cover (Slide 1), Structured Steps (Middle), Sobriety CTA (Final).
+    - Themes: `swiss_light` (default — white/#F4F6F9 + #15803D) or `edge_console` (#0D1117 + #9EFF00).
+    """
     import cairosvg
     from pypdf import PdfReader, PdfWriter
 
-    bg1, bg2, accent = CAROUSEL_THEMES.get(overlay_style, CAROUSEL_THEMES["cyberpunk_neon"])
-    brand_upper = html.escape(brand_dna.get("company_name", "VisionAI").upper())
+    t = CAROUSEL_THEMES.get(overlay_style, CAROUSEL_THEMES["swiss_light"])
+    brand_name = html.escape(brand_dna.get("company_name", "VisionAI"))
     website = html.escape(
         brand_dna.get("website_url", "visionai.com.br")
         .replace("https://", "")
@@ -239,69 +243,112 @@ def render_carousel_pdf(
     for idx, slide in enumerate(slides, start=1):
         title = str(slide.get("title", "")).strip()
         subtitle = str(slide.get("subtitle", "")).strip()
+        eyebrow = str(slide.get("eyebrow") or ("Engenharia de IA Aplicada" if idx == 1 else f"Etapa {idx - 1:02d}")).strip()
         bullets = slide.get("bullets") or []
         kpi = str(slide.get("kpi_highlight", "")).strip()
 
-        img_tag = ""
-        if idx in slide_images:
-            img_b64, img_mime = slide_images[idx]
-            if img_b64 and img_mime != "image/svg+xml":
-                img_tag = (
-                    f'<image href="data:{img_mime};base64,{img_b64}" '
-                    f'x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice" opacity="0.22"/>'
-                )
-
         logo_tag = (
-            f'<image href="data:image/png;base64,{logo_b64}" x="70" y="55" width="44" height="44"/>'
+            f'<image href="data:image/png;base64,{logo_b64}" x="72" y="56" width="38" height="38"/>'
             if logo_b64
             else ""
         )
+        header_svg = f"""
+  {logo_tag}
+  <text x="{122 if logo_b64 else 72}" y="83" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="22" fill="{t['ink']}">{brand_name}</text>
+  <rect x="920" y="58" width="88" height="34" rx="6" fill="{t['surface']}" stroke="{t['border']}" stroke-width="1"/>
+  <text x="964" y="81" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="{t['muted']}" text-anchor="middle">{idx:02d} / {total:02d}</text>
+  <line x1="72" y1="116" x2="1008" y2="116" stroke="{t['border']}" stroke-width="1"/>
+"""
+        footer_svg = f"""
+  <line x1="72" y1="988" x2="1008" y2="988" stroke="{t['border']}" stroke-width="1"/>
+  <text x="72" y="1032" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="16" fill="{t['muted']}">{website}</text>
+  <text x="1008" y="1032" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}" text-anchor="end">{'Deslize →' if idx < total else 'Falar com engenharia →'}</text>
+"""
 
-        title_tspans = wrap_svg_tspans(title, max_chars=28, x=70, dy=60, max_lines=3)
-        sub_tspans = wrap_svg_tspans(subtitle, max_chars=48, x=70, dy=36, max_lines=3)
+        if idx == 1:
+            # Cover slide: crisp eyebrow + tight display headline + clean framed documentary photo
+            title_tspans = wrap_svg_tspans(title, max_chars=24, x=72, dy=64, max_lines=3)
+            sub_tspans = wrap_svg_tspans(subtitle, max_chars=48, x=72, dy=34, max_lines=2)
+            photo_block = ""
+            if 1 in slide_images and slide_images[1][0] and slide_images[1][1] != "image/svg+xml":
+                img_b64, img_mime = slide_images[1]
+                photo_block = (
+                    f'<clipPath id="coverClip"><rect x="72" y="510" width="936" height="440" rx="14"/></clipPath>'
+                    f'<image href="data:{img_mime};base64,{img_b64}" x="72" y="510" width="936" height="440" '
+                    f'preserveAspectRatio="xMidYMid slice" clip-path="url(#coverClip)"/>'
+                    f'<rect x="72" y="510" width="936" height="440" rx="14" fill="none" stroke="{t["border"]}" stroke-width="1.5"/>'
+                )
+            else:
+                photo_block = (
+                    f'<rect x="72" y="540" width="936" height="360" rx="14" fill="{t["surface"]}" stroke="{t["border"]}" stroke-width="1.5"/>'
+                    f'<text x="112" y="640" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="24" fill="{t["accent"]}">99,8% precisão · &lt;50ms Edge · 24/7</text>'
+                    f'<text x="112" y="700" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="{t["muted"]}">Software rodando na sua infraestrutura, sem troca de hardware.</text>'
+                )
+            body_svg = f"""
+  <text x="72" y="172" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">{html.escape(eyebrow.upper()[:42])}</text>
+  <text x="72" y="242" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="54" fill="{t['ink']}">{title_tspans}</text>
+  <text x="72" y="438" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" fill="{t['muted']}">{sub_tspans}</text>
+  {photo_block}
+"""
+        elif idx == total:
+            # Final slide: VisionAI real 6-week deployment cadence + sober engineering CTA
+            title_tspans = wrap_svg_tspans(title or "Do diagnóstico à produção em 6 semanas.", max_chars=26, x=72, dy=58, max_lines=3)
+            sub_tspans = wrap_svg_tspans(subtitle or "Entregamos software rodando na sua infraestrutura, integrado às câmeras e sistemas que você já opera.", max_chars=46, x=72, dy=34, max_lines=3)
+            body_svg = f"""
+  <text x="72" y="176" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">CADÊNCIA DE ENTREGA REAL</text>
+  <text x="72" y="244" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="48" fill="{t['ink']}">{title_tspans}</text>
+  <text x="72" y="415" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" fill="{t['muted']}">{sub_tspans}</text>
+  <rect x="72" y="545" width="292" height="175" rx="12" fill="{t['surface']}" stroke="{t['border']}" stroke-width="1.2"/>
+  <text x="96" y="592" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">SEMANA 1</text>
+  <text x="96" y="636" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="22" fill="{t['ink']}">Diagnóstico</text>
+  <text x="96" y="672" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" fill="{t['muted']}">Nos seus dados reais</text>
+  <rect x="394" y="545" width="292" height="175" rx="12" fill="{t['surface']}" stroke="{t['border']}" stroke-width="1.2"/>
+  <text x="418" y="592" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">SEMANA 3</text>
+  <text x="418" y="636" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="22" fill="{t['ink']}">Piloto Assistido</text>
+  <text x="418" y="672" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" fill="{t['muted']}">Validado em operação</text>
+  <rect x="716" y="545" width="292" height="175" rx="12" fill="{t['surface']}" stroke="{t['border']}" stroke-width="1.2"/>
+  <text x="740" y="592" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">SEMANA 6</text>
+  <text x="740" y="636" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="22" fill="{t['ink']}">Produção 24/7</text>
+  <text x="740" y="672" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" fill="{t['muted']}">Integrado ao ERP/Alertas</text>
+  <rect x="72" y="775" width="460" height="68" rx="8" fill="{t['pill_bg']}"/>
+  <text x="302" y="817" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="21" fill="{t['pill_ink']}" text-anchor="middle">Solicitar diagnóstico · {website}</text>
+  <text x="72" y="892" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" fill="{t['muted']}">Retorno técnico da engenharia em até 24h úteis.</text>
+"""
+        else:
+            # Middle slides: numbered operational blocks (max 3 concise points) + optional KPI callout
+            title_tspans = wrap_svg_tspans(title, max_chars=28, x=72, dy=54, max_lines=2)
+            sub_tspans = wrap_svg_tspans(subtitle, max_chars=50, x=72, dy=34, max_lines=2)
+            blocks = []
+            by = 415
+            for b_idx, b in enumerate(bullets[:3], start=1):
+                b_tspans = wrap_svg_tspans(str(b), max_chars=44, x=156, dy=32, max_lines=3)
+                blocks.append(
+                    f'<rect x="72" y="{by}" width="936" height="126" rx="12" fill="{t["surface"]}" stroke="{t["border"]}" stroke-width="1.2"/>'
+                    f'<text x="104" y="{by + 54}" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="26" fill="{t["accent"]}">{b_idx:02d}</text>'
+                    f'<text x="156" y="{by + 48}" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="{t["ink"]}">{b_tspans}</text>'
+                )
+                by += 146
 
-        bullet_blocks = []
-        by = 535
-        for b in bullets[:4]:
-            b_tspans = wrap_svg_tspans(f"▸ {b}", max_chars=46, x=95, dy=32, max_lines=2)
-            bullet_blocks.append(
-                f'<rect x="70" y="{by - 28}" width="940" height="78" rx="14" '
-                f'fill="rgba(255,255,255,0.05)" stroke="rgba(158,255,0,0.22)" stroke-width="1.2"/>'
-                f'<text x="95" y="{by + 4}" font-family="DejaVu Sans, Arial, sans-serif" '
-                f'font-size="22" fill="#e2e8f0">{b_tspans}</text>'
-            )
-            by += 96
+            kpi_svg = ""
+            if kpi:
+                kpi_svg = (
+                    f'<rect x="72" y="876" width="936" height="72" rx="10" fill="{t["accent_soft"]}" stroke="{t["accent"]}" stroke-width="1.2"/>'
+                    f'<text x="104" y="920" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="21" fill="{t["accent"]}">{html.escape(kpi[:76])}</text>'
+                )
 
-        kpi_tag = ""
-        if kpi:
-            kpi_tag = (
-                f'<rect x="70" y="920" width="940" height="58" rx="12" '
-                f'fill="rgba(158,255,0,0.12)" stroke="{accent}" stroke-width="1.5"/>'
-                f'<text x="540" y="957" font-family="DejaVu Sans, Arial, sans-serif" '
-                f'font-weight="800" font-size="22" fill="{accent}" text-anchor="middle">'
-                f'{html.escape(kpi[:70])}</text>'
-            )
+            body_svg = f"""
+  <text x="72" y="172" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{t['accent']}">{html.escape(eyebrow.upper()[:42])}</text>
+  <text x="72" y="236" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="44" fill="{t['ink']}">{title_tspans}</text>
+  <text x="72" y="346" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="{t['muted']}">{sub_tspans}</text>
+  {''.join(blocks)}
+  {kpi_svg}
+"""
 
         svg_slide = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
-  <defs>
-    <linearGradient id="sbg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="{bg1}"/>
-      <stop offset="100%" stop-color="{bg2}"/>
-    </linearGradient>
-  </defs>
-  <rect width="1080" height="1080" fill="url(#sbg)"/>
-  {img_tag}
-  <rect width="1080" height="1080" fill="rgba(5,8,17,0.55)"/>
-  {logo_tag}
-  <text x="{126 if logo_b64 else 70}" y="86" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="24" fill="#ffffff">{brand_upper}</text>
-  <rect x="910" y="58" width="100" height="38" rx="19" fill="rgba(158,255,0,0.15)" stroke="{accent}" stroke-width="1.5"/>
-  <text x="960" y="83" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="16" fill="{accent}" text-anchor="middle">{idx}/{total}</text>
-  <text x="70" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-weight="800" font-size="48" fill="#ffffff">{title_tspans}</text>
-  <text x="70" y="405" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" fill="#cbd5e1">{sub_tspans}</text>
-  {''.join(bullet_blocks)}
-  {kpi_tag}
-  <text x="70" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" fill="#94a3b8">{website}</text>
-  <text x="1010" y="1038" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="{accent}" text-anchor="end">{'Deslize →' if idx < total else 'Salve &amp; Compartilhe ✦'}</text>
+  <rect width="1080" height="1080" fill="{t['bg']}"/>
+  {header_svg}
+  {body_svg}
+  {footer_svg}
 </svg>"""
 
         svg_bytes = svg_slide.encode("utf-8")

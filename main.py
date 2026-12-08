@@ -563,10 +563,10 @@ def gemini_analyze_followers(payload: AnalyticsAIPayload, _: bool = Depends(requ
 class GenerateCarouselPayload(BaseModel):
     topic: str
     slides_count: Optional[int] = 5
-    tone: Optional[str] = "provocativo"
+    tone: Optional[str] = "engenharia_direta"
     content_objective: Optional[str] = "lideranca_pensamento"
-    art_style: Optional[str] = "tech_modern"
-    overlay_style: Optional[str] = "cyberpunk_neon"
+    art_style: Optional[str] = "photo"
+    overlay_style: Optional[str] = "swiss_light"
     target_audience: Optional[str] = ""
     web_research: Optional[bool] = False
     source_url: Optional[str] = ""

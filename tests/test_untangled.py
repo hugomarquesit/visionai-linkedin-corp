@@ -156,6 +156,8 @@ class TestMediaRendererAndBrandDNA(unittest.TestCase):
         svg = base64.b64decode(b64).decode("utf-8")
         self.assertIn("<svg", svg)
         self.assertIn("AI &amp; ROI &lt;2026&gt;", svg)
+        self.assertIn("#15803D", svg)
+        self.assertEqual(database.DEFAULT_BRAND_DNA["company_name"], "VisionAI")
         tspans = wrap_svg_tspans("one two three four five six", max_chars=10, x=50, dy=20, max_lines=2)
         self.assertEqual(tspans.count("<tspan"), 2)
 

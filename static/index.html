@@ -260,12 +260,12 @@
           <div class="topics-filter-row">
             <div class="topics-categories-pills" id="topics-category-filters">
               <button class="pill-filter active" onclick="filterTopicsByCategory('')">Todas as 6 Linhas</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('Visão Computacional')">Visão Computacional</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('IA Multimodal')">IA Multimodal</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('EdTech & VR')">EdTech & VR</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('Agro-Industrial')">Agro-Industrial</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('Conteúdo & Mídia IA')">Conteúdo & Mídia</button>
-              <button class="pill-filter" onclick="filterTopicsByCategory('Governança & Intelligence')">Governança</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('Visão Computacional')">Visão Computacional &amp; Edge</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('Agro-Industrial')">Agro-Industrial Offline</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('WhatsApp')">Voz, WhatsApp &amp; ERP</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('Realidade Estendida')">Realidade Estendida (XR)</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('Apps')">Apps &amp; IA sob Medida</button>
+              <button class="pill-filter" onclick="filterTopicsByCategory('Treinamentos')">Treinamentos In-Company</button>
             </div>
             <div class="topics-search-box">
               <input type="text" id="topics-search-input" class="input-field input-sm" placeholder="🔍 Filtrar por palavra..." oninput="onSearchTopicsInput()" />
@@ -293,7 +293,7 @@
             <div class="field-group mb-3">
               <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:#9EFF00; font-weight:600; background:rgba(158,255,0,0.1); padding:8px 12px; border-radius:8px; border:1px solid rgba(158,255,0,0.3);">
                 <input type="checkbox" id="gen-web-research" checked style="width:16px; height:16px; accent-color:#9EFF00;" />
-                <span>🌐 Pesquisar Artigos Científicos &amp; Papers na Web em Tempo Real (Google Search)</span>
+                <span>🌐 Pesquisar Notícias &amp; Papers ao Vivo (RSS + ArXiv)</span>
               </label>
             </div>
 
@@ -323,37 +323,33 @@
             </div>
             
             <div class="field-group">
-              <label>Estilo do Tom</label>
+              <label>Estilo do Tom (Padrão VisionAI)</label>
               <select id="gen-tone" class="select-field">
-                <option value="visionario">🚀 Visionário &amp; Autoritativo (C-Suite)</option>
-                <option value="tecnico">⚙️ Técnico &amp; Arquitetural (ROI &amp; Edge AI)</option>
-                <option value="inspirador">🌟 Inspirador &amp; Transformacional</option>
-                <option value="educativo">📚 Educativo &amp; Consultivo (Thought Leadership)</option>
-                <option value="provocativo">🔥 Provocativo (Desafio ao Status Quo)</option>
-                <option value="direto">⚡ Direto &amp; Pragmático (Resultados)</option>
-                <option value="storytelling">📖 Storytelling &amp; Bastidores</option>
-                <option value="persuasivo">🎯 Publicitário &amp; Alta Conversão B2B</option>
+                <option value="engenharia_direta" selected>⚙️ Engenharia Direta (Sóbrio, Técnico &amp; Operação Real)</option>
+                <option value="diagnostico_executivo">📊 Diagnóstico Executivo (ROI, Prazo 6 Semanas &amp; Risco)</option>
+                <option value="estudo_de_caso">📈 Estudo de Caso Factual (Gargalo → Arquitetura → Métrica)</option>
+                <option value="desmistificacao">🎯 Desmistificação Sem Hype (Edge Local vs Nuvem/PoC)</option>
+                <option value="educativo">📚 Educativo Técnico (Tradução de Papers &amp; Arquitetura)</option>
               </select>
             </div>
             
             <div class="field-group mt-3">
-              <label>Estilo de Moldura do Criativo Visual</label>
+              <label>Moldura do Criativo Visual</label>
               <select id="gen-overlay-style" class="select-field" style="border-color:#9EFF00; font-weight:700; background:rgba(15,23,42,0.9);">
-                <option value="photo_pure" selected>📷 Foto Editorial Pura (100% Fotografia Livre - Sem Logos ou Molduras)</option>
-                <option value="editorial_magazine">📰 Revista Editorial (Estilo Forbes / HBR Minimalista)</option>
-                <option value="ad_banner">🎨 Banner Publicitário Oficial VisionAI (Logo, Manchete &amp; Rodapé)</option>
+                <option value="photo_pure" selected>📷 Foto Documental Pura (Padrão visionai.com.br — Sem Tarjas)</option>
+                <option value="edge_cctv_badge">🟢 Câmera Edge / Pill Discreta (#0D1117 + Ponto #9EFF00)</option>
+                <option value="editorial_card">📰 Card Editorial Claro (#FFFFFF + Faixa #15803D)</option>
               </select>
             </div>
 
             <div class="field-group mt-3">
-              <label>Estilo Artístico da Imagem</label>
+              <label>Direção de Arte da Fotografia</label>
               <select id="gen-art-style" class="select-field" style="border-color:#0055FF; font-weight:700; background:rgba(15,23,42,0.9);">
-                <option value="auto" selected>🌟 Automático &amp; Adaptativo ao Tema (IA Escolhe Livremente)</option>
-                <option value="photo">📸 Fotografia Editorial &amp; Realista (Hasselblad / Forbes / NatGeo)</option>
-                <option value="render_3d">🧊 Render 3D &amp; Arte Abstrata (Cinema4D / Octane Render / Dados 3D)</option>
-                <option value="illustration">🎨 Ilustração Minimalista &amp; Vetorial (Estilo Revista Tech / New Yorker)</option>
-                <option value="cinematic">🎬 Frame Cinematográfico &amp; Storytelling (Widescreen 16:9)</option>
-                <option value="infographic">📊 Diagrama &amp; Infográfico Didático Limpo</option>
+                <option value="photo" selected>📸 Fotografia Documental Real (Fábrica / Agro / Escritório Brasil)</option>
+                <option value="cctv">📹 Perspectiva CCTV Industrial (Chão de Fábrica / Armazém)</option>
+                <option value="editorial_minimal">🏛️ Editorial Arquitetônico Limpo (Swiss Minimal)</option>
+                <option value="cinematic">🎬 Frame Documental Widescreen (Luz Natural 35mm)</option>
+                <option value="auto">🌟 Adaptativo ao Tema (Sempre Sem Cyberpunk/Neon)</option>
               </select>
             </div>
 
@@ -529,7 +525,15 @@
               <select id="carousel-slides-count" class="select-field">
                 <option value="4">4 Slides (Curto &amp; Direto)</option>
                 <option value="5" selected>5 Slides (Recomendado B2B)</option>
-                <option value="6">6 Slides (Completo com ROI)</option>
+                <option value="6">6 Slides (Completo com Cadência 6 Semanas)</option>
+              </select>
+            </div>
+
+            <div class="field-group mb-3">
+              <label>Tema Visual Oficial (Padrão visionai.com.br)</label>
+              <select id="carousel-theme-style" class="select-field">
+                <option value="swiss_light" selected>☀️ Swiss-Industrial Claro (#FFFFFF / #F4F6F9 + #15803D)</option>
+                <option value="edge_console">🖥️ Console Técnico Escuro (#0D1117 / #161B22 + #9EFF00)</option>
               </select>
             </div>
 
@@ -1035,6 +1039,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=441"></script>
+<script src="/static/app.js?v=442"></script>
 </body>
 </html>

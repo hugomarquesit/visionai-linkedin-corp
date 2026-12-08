@@ -16,22 +16,23 @@ Base = declarative_base()
 DEFAULT_BRAND_DNA = {
     "company_name": "VisionAI",
     "website_url": "https://visionai.com.br",
-    "industry": "Inteligência Artificial Corporativa, Visão Computacional & EdTech AI",
-    "target_audience": "C-Levels, Diretores de Tecnologia (CTO/CIO), Heads de Operações e Gestores Industriais",
-    "tone_of_voice": "Visionário, Técnico, Pragmático e Orientado a ROI Corporativo",
+    "industry": "Engenharia de IA Aplicada, Visão Computacional & Edge AI",
+    "target_audience": "Diretores de Operações, Gerentes Industriais, CTOs, Heads de TI e Líderes de Agronegócio, Logística, Varejo e Saúde no Brasil",
+    "tone_of_voice": "Engenharia aplicada, direto, sóbrio, zero hype, orientado a operação real e resultados medidos",
     "core_services": (
-        "1. IA Multimodal & Atendimento — Análise simultânea de áudio, vídeo e imagem (95% precisão), assistentes de voz com memória de contexto.\n"
-        "2. Visão Computacional & Edge AI — Análise local em câmeras já instaladas sem nuvem, fiscalização de EPIs, rastreamento logístico e mapas de calor.\n"
-        "3. Realidade Mista & EdTech — Treinamentos em Meta Quest 3, simulação de cenários de risco e acessibilidade.\n"
-        "4. Visão Agro-Industrial — Monitoramento de lavouras com drones (+15% produtividade), detecção precoce de pragas e manutenção preditiva offline.\n"
-        "5. Geração de Conteúdo & Mídia IA — Produção automatizada de vídeos e apresentações comerciais (3 semanas → 2 dias).\n"
-        "6. Governança Corporativa & Intelligence — Portais B2B, inteligência competitiva e guardrails LGPD."
+        "1. Visão Computacional & Edge (RTSP/CCTV) — Fiscalização automática de EPIs, áreas restritas, logística/paletes e mapas de calor nas câmeras já instaladas, com latência <50ms.\n"
+        "2. Monitoramento Agro-Industrial na Borda (Offline) — Detecção precoce de pragas e estresse hídrico via drone/câmera (+15% produtividade na safra, menos defensivos) e manutenção preditiva sem depender de internet.\n"
+        "3. Automação Conversacional & Voz (WhatsApp/ERP) — Agentes multimodais 24/7 (áudio, foto, texto e documentos com 95% de precisão na triagem) integrados ao ERP/CRM, substituindo URAs engessadas.\n"
+        "4. Realidade Estendida & Acessibilidade (Meta Quest 3 / Unity XR) — Simulações sensoriais de liderança e neurodiversidade, treinamentos de alto risco e acessibilidade indoor sem GPS.\n"
+        "5. Aplicativos, Portais & Soluções de IA sob Medida — Apps ponta a ponta, dashboards operacionais unificados substituindo planilhas e agentes especialistas embarcados em sistemas legados.\n"
+        "6. Treinamentos Corporativos & Capacitação Aplicada em IA — Workshops in-company mão na massa sobre processos reais, engenharia de agentes e governança LGPD."
     ),
     "differentials": (
-        "Edge AI sem dependência de nuvem, integração com câmeras já instaladas, "
-        "IA multimodal (áudio/vídeo/documentos), +15% produtividade agro, 95% precisão em atendimento."
+        "Engenharia de IA desenvolvida no Brasil; software rodando na infraestrutura do cliente sem troca de hardware; "
+        "produção monitorada 24/7 em 6 semanas (Semana 1 Diagnóstico nos dados reais → Semana 3 Piloto assistido → Semana 6 Produção); "
+        "99,8% precisão, <50ms Edge local, LGPD sem vendor lock-in."
     ),
-    "content_pillars": "Casos de ROI B2B, Liderança de Pensamento, Desmistificação Técnica, Edge AI e EdTech AI.",
+    "content_pillars": "Visão Computacional na Operação Real, Edge AI Offline, Automação WhatsApp/ERP, Realidade Estendida (XR), Engenharia de Apps/IA sob Medida e Capacitação Corporativa.",
 }
 
 

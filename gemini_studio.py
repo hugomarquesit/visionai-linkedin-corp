@@ -19,38 +19,56 @@ from research_fetcher import (
     search_arxiv_papers,
 )
 
+VISIONAI_EDITORIAL_MANIFESTO = """
+REGRAS DE MARCA E REDAÇÃO VISIONAI (OBRIGATÓRIO):
+- Grafia oficial: sempre "VisionAI" (nunca VisionAi ou VizionAI).
+- Posicionamento: Engenharia de IA desenvolvida no Brasil. Falamos de engenheiro sênior para diretor de operação/CTO — direto, técnico, sóbrio, zero hype.
+- Estrutura do post (4 blocos claros):
+  1. Gancho operacional real (1-2 linhas sobre um gargalo concreto de fábrica, lavoura, galpão, WhatsApp/ERP ou treinamento).
+  2. Diagnóstico técnico sem hype (por que abordagens genéricas ou troca de hardware travam, e como software rodando na infraestrutura existente resolve).
+  3. Prova concreta (use APENAS métricas reais da VisionAI quando pertinente: 99,8% precisão, <50ms Edge local, +15% produtividade na safra, 95% triagem multimodal, produção em 6 semanas — NUNCA invente números ou clientes).
+  4. Fechamento sóbrio: 1 pergunta técnica de diagnóstico para decisores + no máximo 3 hashtags precisas.
+- LISTA NEGRA ANTI-SLOP (PROIBIDO USAR): "No mundo atual", "No cenário B2B", "Revolucione", "Disruptivo", "Mágica da IA", "O futuro chegou", "Não fique para trás", "Transformação digital", excesso de emojis (máximo 0 a 2 discretos, nunca spam de 🚀🔥💡✦).
+- Sem markdown (** ou ###); parágrafos curtos e escaneáveis.
+"""
+
 TONE_GUIDES = {
-    "visionario": "Visionário, provocador de reflexão estratégica e focado no futuro operacional B2B.",
-    "executivo": "Estritamente executivo B2B: ROI, eficiência financeira, métricas corporativas e governança.",
-    "tecnico": "Precisão de engenharia: arquitetura, benchmarks reais, Edge AI e operação sem hype.",
-    "provocativo": "Desafiador do status quo com ganchos fortes que questionam práticas ineficientes.",
-    "educativo": "Didático e passo a passo, desmistificando conceitos complexos com exemplos práticos.",
-    "direto": "Curto, objetivo, sem rodeios e focado em impacto mensurável.",
-    "inspirador": "Narrativa de transformação real centrada em pessoas, segurança e resultado.",
-    "urgente": "Tom de alerta objetivo destacando riscos operacionais, segurança e perda de competitividade.",
+    "engenharia_direta": "Engenheiro sênior explicando operação real: direto, técnico, concreto, sem adjetivos vazios.",
+    "diagnostico_executivo": "Executivo B2B focado em perda operacional, prazo real (6 semanas), redução de risco e ROI mensurável.",
+    "estudo_de_caso": "Factual e estruturado: Gargalo operacional real -> Arquitetura sem troca de hardware -> Resultado medido.",
+    "desmistificacao": "Contrapõe hype de IA com realidade de chão de fábrica, Edge local offline e integração com ERP/sistemas legados.",
+    # Backward-compatible aliases
+    "visionario": "Engenheiro sênior explicando operação real e arquitetura B2B com clareza e sobriedade.",
+    "executivo": "Executivo B2B focado em eficiência operacional, governança e ROI real sem hype.",
+    "tecnico": "Precisão de engenharia: RTSP, Edge GPU <50ms, operação offline e integração com sistemas existentes.",
+    "provocativo": "Questiona diretamente PoCs que nunca vão para produção e hardware ocioso, com argumentos técnicos concretos.",
+    "educativo": "Didático e técnico passo a passo, traduzindo arquitetura ou pesquisa em aplicação prática na operação.",
+    "direto": "Curto, objetivo, sem rodeios e focado em impacto operacional medido.",
+    "inspirador": "Narrativa sóbria e humana centrada em segurança no trabalho, autonomia operacional e resultados reais.",
+    "urgente": "Alerta técnico objetivo sobre riscos operacionais, segurança (EPIs/NR) e gargalos invisíveis.",
 }
 
 OBJECTIVE_GUIDES = {
-    "corporativo_sales": "Posicionar as soluções da empresa com prova de ROI e CTA de conversa comercial.",
-    "lideranca_pensamento": "Estabelecer autoridade técnica e visão executiva sem pitch comercial agressivo.",
-    "educativo_academic": "Traduzir evidências científicas, papers e benchmarks em valor prático B2B.",
-    "case_sucesso": "Estruturar como Estudo de Caso: Desafio -> Arquitetura -> Resultado Medido.",
-    "vendas_diretas": "Conduzir a narrativa diretamente para demonstração comercial ou diagnóstico.",
+    "corporativo_sales": "Demonstrar capacidade real de engenharia da VisionAI (software na infraestrutura existente, produção em 6 semanas) com fechamento convidando para diagnóstico técnico.",
+    "lideranca_pensamento": "Estabelecer autoridade técnica em engenharia de IA aplicada no Brasil sem pitch comercial.",
+    "educativo_academic": "Traduzir papers, benchmarks e evidências científicas em implicações práticas para operações industriais e corporativas.",
+    "case_sucesso": "Estruturar como Estudo de Caso factual: Gargalo -> Arquitetura aplicada -> Resultado medido.",
+    "vendas_diretas": "Conduzir com sobriedade para diagnóstico nos dados reais da operação (Semana 1).",
 }
 
 FALLBACK_TOPICS = [
-    {"topic": "Câmeras já instaladas fiscalizando EPIs 24h/dia com Edge AI local", "category": "Visão Computacional", "format": "insight", "tone": "direto"},
-    {"topic": "Rastreamento em tempo real de ativos e logística no armazém sem nova infraestrutura", "category": "Visão Computacional", "format": "case", "tone": "tecnico"},
-    {"topic": "Atendimento multimodal que analisa foto, áudio e documento em segundos com 95% de precisão", "category": "IA Multimodal", "format": "educativo", "tone": "tecnico"},
-    {"topic": "Assistentes de voz com memória de contexto que executam ações reais em vez de URAs engessadas", "category": "IA Multimodal", "format": "provocativo", "tone": "provocativo"},
-    {"topic": "Treinamento em Realidade Mista (Meta Quest 3) simulando riscos industriais sem consequências reais", "category": "EdTech & VR", "format": "case", "tone": "inspirador"},
-    {"topic": "Medição ética de engajamento em treinamentos corporativos com visão computacional", "category": "EdTech & VR", "format": "storytelling", "tone": "visionario"},
-    {"topic": "Detecção precoce de pragas agrícolas com drones e Edge AI (+15% produtividade, menos defensivos)", "category": "Agro-Industrial", "format": "case", "tone": "inspirador"},
-    {"topic": "Manutenção preditiva offline no chão de fábrica sem depender de nuvem", "category": "Agro-Industrial", "format": "insight", "tone": "direto"},
-    {"topic": "Reduzindo produção de vídeo institucional de 3 semanas para 2 dias com automação IA", "category": "Conteúdo & Mídia IA", "format": "storytelling", "tone": "visionario"},
-    {"topic": "Apresentações comerciais personalizadas por segmento geradas automaticamente", "category": "Conteúdo & Mídia IA", "format": "lista", "tone": "direto"},
-    {"topic": "Inteligência competitiva automatizada para C-Levels sem coleta manual", "category": "Governança & Intelligence", "format": "lista", "tone": "provocativo"},
-    {"topic": "Portais corporativos B2B orientados a autoridade e conversão executiva", "category": "Governança & Intelligence", "format": "insight", "tone": "educativo"},
+    {"topic": "Câmeras CCTV já instaladas virando alertas automáticos de EPIs e áreas restritas em <50ms, sem troca de hardware", "category": "Visão Computacional & Edge", "format": "case", "tone": "engenharia_direta"},
+    {"topic": "Por que visão computacional na nuvem trava no chão de fábrica — e como Edge local via RTSP resolve operação 24/7", "category": "Visão Computacional & Edge", "format": "insight", "tone": "desmistificacao"},
+    {"topic": "Detecção precoce de pragas e estresse hídrico via drone na borda: +15% produtividade na safra com menos defensivos", "category": "Agro-Industrial Offline", "format": "case", "tone": "estudo_de_caso"},
+    {"topic": "Manutenção preditiva industrial rodando offline no hardware local: prevenindo paradas não planejadas onde não há internet", "category": "Agro-Industrial Offline", "format": "insight", "tone": "engenharia_direta"},
+    {"topic": "Seu cliente manda foto, áudio e documento no WhatsApp: triagem multimodal com 95% de precisão integrada direto ao ERP", "category": "Voz, WhatsApp & ERP", "format": "case", "tone": "diagnostico_executivo"},
+    {"topic": "Por que URAs engessadas derrubam atendimento — e como agentes de voz com memória de contexto executam ações 24/7", "category": "Voz, WhatsApp & ERP", "format": "insight", "tone": "desmistificacao"},
+    {"topic": "Simulações sensoriais em Meta Quest 3: treinando liderança e cenários de alto risco antes do erro acontecer em campo", "category": "Realidade Estendida (XR)", "format": "case", "tone": "estudo_de_caso"},
+    {"topic": "Acessibilidade indoor e treinamento multi-usuário em Realidade Mista sem depender de GPS ou internet", "category": "Realidade Estendida (XR)", "format": "storytelling", "tone": "engenharia_direta"},
+    {"topic": "Operação espalhada em 12 planilhas: como unificamos telemetria, alertas e ERP em um portal operacional em 6 semanas", "category": "Apps & IA sob Medida", "format": "case", "tone": "diagnostico_executivo"},
+    {"topic": "O resultado da IA não pode ficar preso em tela: integrando modelos a webhooks, ERP, MES e rotinas reais da empresa", "category": "Apps & IA sob Medida", "format": "insight", "tone": "engenharia_direta"},
+    {"topic": "Por que times usam IA de forma solta sem ROI — e como workshops in-company sobre processos reais destravam adoção segura", "category": "Treinamentos In-Company", "format": "insight", "tone": "diagnostico_executivo"},
+    {"topic": "Governança LGPD e engenharia de agentes na prática: capacitando equipes técnicas sem depender de wrappers genéricos", "category": "Treinamentos In-Company", "format": "educativo", "tone": "engenharia_direta"},
 ]
 
 
@@ -126,13 +144,18 @@ class GeminiStudio:
         self,
         prompt: str,
         pt_title: str,
-        category: str = "VisionAI Insights",
+        category: str = "Edge local · RTSP",
         overlay_style: str = "photo_pure",
     ) -> Tuple[str, str, str]:
         dna = get_brand_dna_dict()
         clean_prompt = prompt.replace("\n", " ").strip()
-        if "no text" not in clean_prompt.lower():
-            clean_prompt += ", NO text, NO letters, NO words, NO logos, 8k editorial photography"
+        anti_slop_visual = (
+            ", authentic documentary editorial photography, natural lighting, 35mm lens, "
+            "NO cyberpunk, NO neon glow, NO glowing brains, NO sci-fi robots, NO holographic HUD, "
+            "NO text, NO letters, NO words, NO logos, NO watermarks"
+        )
+        if "no cyberpunk" not in clean_prompt.lower():
+            clean_prompt += anti_slop_visual
 
         img_bytes, used_model = self.gateway.generate_image_bytes(clean_prompt)
         if img_bytes:
@@ -142,18 +165,26 @@ class GeminiStudio:
         return generate_svg_banner(pt_title, brand_dna=dna, category=category), "image/svg+xml", "svg-fallback"
 
     def _build_visual_prompt(self, topic: str, post_text: str, art_style: str = "auto") -> str:
-        style_hint = "" if art_style in ("", "auto") else f"Visual style: {art_style}."
+        style_map = {
+            "auto": "Authentic documentary editorial photography of real Brazilian industrial, agricultural, logistics, or engineering operations, natural daylight or real factory lighting, 35mm lens.",
+            "photo": "High-contrast documentary editorial photography (real workers, real factory floor, real crop fields, or real engineers at work), natural lighting, crisp 35mm lens.",
+            "cctv": "Realistic high-angle industrial CCTV camera perspective of a clean modern warehouse or factory floor with workers wearing yellow hard hats and safety vests near pallets and equipment.",
+            "editorial_minimal": "Clean architectural Swiss-minimal photography of modern engineering workspaces or industrial hardware on clean light surfaces.",
+            "cinematic": "Grounded documentary film still (16:9), realistic corporate or field operation, natural color grading, shallow depth of field.",
+        }
+        style_hint = style_map.get(art_style, style_map["auto"])
         prompt = (
-            "Write a single vivid English image-generation prompt (max 60 words) for a B2B LinkedIn post.\n"
+            "Write ONE concrete English photography prompt (max 55 words) for a B2B engineering LinkedIn post by VisionAI.\n"
             f"Topic: {topic}\n"
-            f"Context: {post_text[:500]}\n"
-            f"{style_hint}\n"
-            "Rules: photorealistic editorial scene matching the exact domain; NO text, NO words, NO letters, NO watermarks.\n"
-            "Return ONLY the prompt text."
+            f"Post excerpt: {post_text[:450]}\n"
+            f"Art direction: {style_hint}\n"
+            "STRICT RULES: Real-world operational photography only (real factory floor, aerial drone over green crops, Brazilian manager with laptop/ERP, engineer wearing Meta Quest 3, or workshop room). "
+            "FORBIDDEN: cyberpunk, neon glow, glowing brains, futuristic robots, floating holograms, blue digital circuits, text, words, letters, logos.\n"
+            "Return ONLY the English prompt."
         )
-        raw = self._ask_text(prompt, temperature=0.6, tier="fast", max_tokens=180).strip()
+        raw = self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=180).strip()
         if not raw or raw.startswith("[Erro"):
-            return f"Photorealistic modern corporate technology environment representing {topic[:80]}, dramatic lighting, 8k, NO text"
+            return f"Documentary editorial photograph of real industrial operations related to {topic[:80]}, natural lighting, 35mm lens, NO cyberpunk, NO neon, NO text"
         return raw
 
     # ── Auto Topics ──────────────────────────────────────────────────────────
@@ -206,15 +237,13 @@ class GeminiStudio:
         voice_desc = "Primeira pessoa do plural (nós, nossa equipe) representando a empresa." if voice_mode == "corporate" else "Primeira pessoa do singular (eu) como liderança executiva."
 
         prompt = (
-            f"Você é redator sênior de LinkedIn B2B em Português do Brasil.\n"
+            f"Você é engenheiro sênior e redator técnico da VisionAI escrevendo para o LinkedIn em Português do Brasil.\n"
+            f"{VISIONAI_EDITORIAL_MANIFESTO}\n"
             f"{self._brand_context()}\n{live_context}\n"
             f"TEMA: {topic}\n"
             f"FORMATO: {format_type} | TOM: {tone_desc}\n"
             f"VOZ: {voice_desc} | OBJETIVO: {obj_desc}\n"
-            "REGRAS:\n"
-            "- Escreva texto pronto para LinkedIn (sem markdown ** ou ###), parágrafos curtos, gancho forte na 1ª linha.\n"
-            "- Termine com uma pergunta instigante para gerar comentários e até 3 hashtags relevantes.\n"
-            'Retorne APENAS JSON: {"content": "...", "image_prompt": "English photorealistic visual prompt (NO text)", "headline": "Título curto PT-BR"}'
+            'Retorne APENAS JSON: {"content": "...", "image_prompt": "English documentary operational photography prompt (real factory/agro/office scene, NO cyberpunk, NO neon, NO robots, NO text)", "headline": "Título curto e sóbrio PT-BR (máx 8 palavras)"}'
         )
 
         if web_research and not live_context:
@@ -470,10 +499,10 @@ class GeminiStudio:
         self,
         topic: str,
         slide_count: int = 5,
-        tone: str = "provocativo",
+        tone: str = "engenharia_direta",
         content_objective: str = "lideranca_pensamento",
-        art_style: str = "tech_modern",
-        overlay_style: str = "cyberpunk_neon",
+        art_style: str = "photo",
+        overlay_style: str = "swiss_light",
         target_audience: str = "",
         web_research: bool = False,
         source_url: str = "",
@@ -498,22 +527,29 @@ class GeminiStudio:
             research_context = f"\nDADOS RECENTES DA WEB:\n{search_raw[:2500]}\n"
 
         prompt = (
-            f"Crie o roteiro de um Carrossel LinkedIn B2B com EXATAMENTE {slide_count} slides em PT-BR sobre: \"{topic}\".\n"
+            f"Crie o roteiro de um Carrossel LinkedIn B2B da VisionAI com EXATAMENTE {slide_count} slides em PT-BR sobre: \"{topic}\".\n"
+            f"{VISIONAI_EDITORIAL_MANIFESTO}\n"
             f"{self._brand_context()}PÚBLICO: {audience}\nTOM: {tone_desc}\nOBJETIVO: {obj_desc}\n{research_context}\n"
-            'Retorne APENAS JSON: {"caption": "Texto completo do post acompanhando o carrossel", '
-            '"cover_image_prompt": "English photorealistic background visual prompt (NO text)", '
-            '"slides": [{"title": "...", "subtitle": "...", "bullets": ["...", "..."], "kpi_highlight": "..."}]}'
+            "ESTRUTURA DOS SLIDES:\n"
+            "- Slide 1 (Capa): título curto e direto (máx 7 palavras), subtítulo de 1 frase concreta, eyebrow técnico curto.\n"
+            "- Slides intermediários: máximo 3 bullets curtos e concretos por slide + kpi_highlight factual quando aplicável.\n"
+            "- Último slide: fechamento sóbrio convidando para diagnóstico técnico.\n"
+            'Retorne APENAS JSON: {"caption": "Legenda executiva sóbria do post (sem clichês)", '
+            '"cover_image_prompt": "English documentary photography prompt of real operation (NO cyberpunk, NO neon, NO text)", '
+            '"slides": [{"eyebrow": "Edge local / RTSP", "title": "...", "subtitle": "...", "bullets": ["...", "..."], "kpi_highlight": "..."}]}'
         )
-        parsed = self._ask_json(prompt, temperature=0.7, expect="object") or {}
+        parsed = self._ask_json(prompt, temperature=0.65, expect="object") or {}
         slides = parsed.get("slides") if isinstance(parsed, dict) else None
         if not isinstance(slides, list) or not slides:
-            slides = [{"title": topic[:60], "subtitle": f"Slide {i}", "bullets": ["Insight executivo B2B"], "kpi_highlight": ""} for i in range(1, slide_count + 1)]
+            slides = [{"eyebrow": "Engenharia de IA", "title": topic[:60], "subtitle": f"Etapa {i}", "bullets": ["Arquitetura aplicada à operação real"], "kpi_highlight": ""} for i in range(1, slide_count + 1)]
 
         slide_images: Dict[int, Tuple[str, str]] = {}
         cover_prompt = str(parsed.get("cover_image_prompt") or "").strip()
         if not cover_prompt:
             cover_prompt = self._build_visual_prompt(topic, slides[0].get("title", topic), art_style=art_style)
-        img_bytes, _ = self.gateway.generate_image_bytes(f"{cover_prompt}, NO text, NO words, dark background")
+        img_bytes, _ = self.gateway.generate_image_bytes(
+            f"{cover_prompt}, authentic documentary editorial photography, natural lighting, NO cyberpunk, NO neon, NO text"
+        )
         if img_bytes:
             cover_b64, cover_mime = composite_creative(img_bytes, "", dna, overlay_style="photo_pure")
             slide_images[1] = (cover_b64, cover_mime)
@@ -524,7 +560,7 @@ class GeminiStudio:
             overlay_style=overlay_style,
             slide_images=slide_images,
         )
-        caption = _clean_post_content(str(parsed.get("caption") or f"✦ {topic}\n\nConfira a análise completa no carrossel abaixo."))
+        caption = _clean_post_content(str(parsed.get("caption") or f"{topic}\n\nConfira a análise técnica completa no carrossel."))
         return {
             "pdf_base64": pdf_b64,
             "slides_preview": previews_b64,

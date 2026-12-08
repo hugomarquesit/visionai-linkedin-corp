@@ -321,10 +321,10 @@ async function generateCarouselPdfAction() {
     $('carousel-topic').value = topic;
   }
   const count = $('carousel-slides-count') ? parseInt($('carousel-slides-count').value) : 5;
-  const tone = $('gen-tone') ? $('gen-tone').value : 'provocativo';
+  const tone = $('gen-tone') ? $('gen-tone').value : 'engenharia_direta';
   const objective = $('gen-content-objective') ? $('gen-content-objective').value : 'lideranca_pensamento';
-  const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'tech_modern';
-  const overlayStyle = $('gen-overlay-style') ? $('gen-overlay-style').value : 'cyberpunk_neon';
+  const artStyle = $('gen-art-style') ? $('gen-art-style').value : 'photo';
+  const overlayStyle = $('carousel-theme-style') ? $('carousel-theme-style').value : 'swiss_light';
   const targetAudience = $('gen-target-audience') ? $('gen-target-audience').value.trim() : '';
   const webResearch = $('gen-web-research') ? $('gen-web-research').checked : false;
 
