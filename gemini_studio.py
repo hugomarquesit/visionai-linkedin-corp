@@ -66,7 +66,15 @@ TONE_GUIDES = {
     "urgente": "Alerta técnico objetivo sobre riscos operacionais, segurança (EPIs/NR) e gargalos invisíveis.",
 }
 
+FOUNDER_TONE_GUIDES = {
+    "engenharia_direta": "Análise técnica direta em 1ª pessoa: arquitetura real, trade-offs práticos, governança e integração sem hype.",
+    "diagnostico_executivo": "Visão executiva em 1ª pessoa focada em impacto de negócio, arquitetura de dados, governança, adoção e risco real.",
+    "desmistificacao": "Contrapõe hype de mercado com experiência prática de projetos enterprise, integrações reais e limites técnicos.",
+    "educativo": "Didático e claro em 1ª pessoa, traduzindo arquiteturas, lançamentos e conceitos complexos em aplicação prática.",
+}
+
 OBJECTIVE_GUIDES = {
+    "pensamento_pessoal": "PERFIL PESSOAL (HUGO MARQUES): Análise autoral em 1ª pessoa sobre tecnologia, arquitetura enterprise, ERP/SAP, IA aplicada e liderança técnica — 100% fiel ao tema, zero pitch de empresa.",
     "engenharia_campo": "70% MIX (AUTORIDADE SEM PITCH): Ensine um problema real de engenharia/operação (gargalo, erro de arquitetura, trade-off técnico) sem vender serviço nem citar cronograma comercial.",
     "estudo_caso_factual": "20% MIX (PROVA CONCRETA): Conte 1 único caso prático (Gargalo específico -> Arquitetura sem troca de hardware -> 1 métrica real medida), sem empilhar todos os serviços da empresa.",
     "convite_diagnostico": "10% MIX (OFERTA DIRETA SÓBRIA): Apresente a cadência real (Semana 1 Diagnóstico nos dados reais -> Semana 3 Piloto -> Semana 6 Produção 24/7) e convide para diagnóstico técnico.",
@@ -220,19 +228,23 @@ class GeminiStudio:
         art_style: str = "auto",
         voice_mode: str = "corporate",
         custom_visual_hint: str = "",
+        variation_mode: bool = False,
     ) -> str:
         style_map = {
             "auto": (
-                "MIT Technology Review / Wired / Monocle editorial photography. Create a DISTINCTIVE, concrete visual "
-                "directly illustrating the exact concept of the post (enterprise software/SAP/data architecture -> sleek architectural "
-                "glass reflections, precision minimalist workstation, modern server rack corridor with warm architectural light, or crisp conceptual still-life; "
-                "factory/CFTV/EPI -> authentic industrial floor with operators; agro -> sunlit real Brazilian crop field). "
-                "Natural directional light, 50mm f/2.0 lens, refined neutral palette."
+                "MIT Technology Review / Wired / National Geographic editorial photography. Invent a SPECIFIC, CONCRETE "
+                "physical scene that visually represents the EXACT subject of this post (never a generic empty desk or closed laptop). "
+                "Match the domain of the post: software/ERP/AI agents/data integration -> engineers collaborating around glowing architectural "
+                "data-flow schematics on a large glass wall or sleek multi-screen operations console, OR a conceptual physical macro photograph "
+                "of fiber-optic nodes / modular interconnected precision hardware; factory/safety/CCTV -> authentic industrial floor with operators; "
+                "agro -> sunlit real Brazilian crop field with agricultural drone; healthcare/finance/cloud -> authentic domain environment. "
+                "Natural directional light, 50mm f/2.0 lens, sharp detail."
             ),
             "editorial_executive": (
-                "Magazine-grade editorial photography (MIT Technology Review / Financial Times Weekend): "
-                "architectural minimalism, precision objects, clean workspace close-up, dramatic natural window shadows on walnut/concrete/glass, "
-                "50mm lens, shallow depth of field, muted refined colors — NEVER generic stock-photo people shaking hands or standing by windows."
+                "Magazine-grade editorial photography (MIT Technology Review / Economist / Wired): a concrete visual scene "
+                "directly tied to the post's exact topic (e.g., data center glass corridor, systems architect analyzing live workflow "
+                "nodes on a curved display, precision optical/electronic hardware macro, or dynamic enterprise control room). "
+                "Natural directional light, 50mm lens, shallow depth of field — NEVER a boring empty wooden desk or generic handshake."
             ),
             "photo": (
                 "Authentic documentary field photography (real Brazilian factory floor, modern logistics center, "
@@ -240,39 +252,54 @@ class GeminiStudio:
             ),
             "swiss_architecture": (
                 "Minimalist Swiss industrial product photography on clean light matte stone/concrete surface (#F4F6F9), "
-                "real hardware (edge server, industrial camera, or sleek aluminum laptop), soft diffused studio lighting, Dieter Rams aesthetic."
+                "tangible physical objects directly symbolizing the post's topic, soft diffused studio lighting, Dieter Rams aesthetic."
             ),
             "editorial_minimal": (
-                "Minimalist Swiss industrial product photography on clean light matte stone/concrete surface (#F4F6F9), "
-                "modern engineering workspace or industrial hardware, soft diffused studio lighting, Dieter Rams aesthetic."
+                "Minimalist Swiss industrial editorial photography on clean light matte stone/concrete surface (#F4F6F9), "
+                "tangible physical objects symbolizing the post's exact subject, soft diffused studio lighting."
             ),
             "cctv": (
                 "Realistic elevated wide-angle industrial CCTV camera view of a clean modern warehouse or factory floor "
                 "with workers wearing yellow hard hats and high-visibility vests near equipment, sharp realistic lighting."
             ),
             "cinematic": (
-                "Grounded documentary film still, realistic enterprise or field operation, natural Kodak-like color grading, "
+                "Grounded documentary film still directly illustrating the post's core scenario, natural Kodak-like color grading, "
                 "soft natural depth of field."
             ),
         }
         effective_style = art_style or "auto"
         style_hint = style_map.get(effective_style, style_map["auto"])
         hint_block = f"\nUSER VISUAL DIRECTION (HIGHEST PRIORITY — FOLLOW THIS SCENE): {custom_visual_hint}\n" if custom_visual_hint else ""
+        variation_block = (
+            "\nVARIATION REQUIRED: The user clicked Regenerate Image. Choose a COMPLETELY DIFFERENT camera angle, composition, and visual metaphor from an obvious first shot.\n"
+            if variation_mode
+            else ""
+        )
         prompt = (
-            "You are an award-winning Art Director for MIT Technology Review & Monocle. Read the FINAL LinkedIn post below and write ONE concrete, concise English photography prompt (MAX 45 WORDS, under 350 characters) that VISUALLY illustrates the exact subject of this post.\n"
-            f"POST TOPIC: {topic[:160]}\n"
-            f"FINAL POST TEXT:\n{post_text[:800]}\n"
-            f"{hint_block}"
+            "You are an award-winning Art Director for MIT Technology Review & Wired. Read the FINAL LinkedIn post below and write ONE concrete, vivid English photography prompt (35 to 55 words, under 400 characters) that VISUALLY illustrates the SPECIFIC subject and metaphor of THIS post.\n"
+            f"POST TOPIC: {topic[:220]}\n"
+            f"FINAL POST TEXT:\n{post_text[:1000]}\n"
+            f"{hint_block}{variation_block}"
             f"ART DIRECTION: {style_hint}\n"
             "STRICT RULES:\n"
-            "- NEVER mention real company/brand names (no SAP, no Microsoft, no VisionAI) or people's names in the visual prompt.\n"
-            "- NEVER use generic corporate clichés (no two executives talking by a window, no handshakes, no cyberpunk, no neon, no text).\n"
-            "- Describe a clean physical photograph: Subject + Environment + Natural Light + Lens + Color Palette.\n"
-            "Return ONLY the short English photography prompt (max 45 words)."
+            "- The scene MUST clearly reflect the specific topic of the post (never output a generic empty desk or closed laptop!).\n"
+            "- NEVER include readable text, letters, logos, or brand/person names (no SAP, no Microsoft, no VisionAI) inside the image description.\n"
+            "- NEVER use cheesy clichés (no handshakes, no glowing blue humanoid robots, no neon cyberpunk).\n"
+            "- Describe concrete visual elements: Main Subject & Action + Specific Environment + Lighting + Camera/Lens + Color Palette.\n"
+            "Return ONLY the English photography prompt (plain text, no quotes, no preamble)."
         )
-        raw = self._ask_text(prompt, temperature=0.5, tier="fast", max_tokens=190).strip()
-        if not raw or raw.startswith("[Erro"):
-            return f"Editorial architectural photograph in MIT Technology Review style illustrating {custom_visual_hint or topic[:90]}, natural directional daylight, 50mm lens, clean composition, NO cyberpunk, NO neon, NO text"
+        raw = self._ask_text(prompt, temperature=0.75 if variation_mode else 0.6, tier="fast", max_tokens=600).strip()
+        raw = raw.strip('"').strip("'").strip()
+        # Strip any accidental preamble like "Prompt:"
+        raw = re.sub(r"^(?:prompt|image prompt|visual prompt)\s*:\s*", "", raw, flags=re.IGNORECASE).strip()
+        if not raw or raw.startswith("[Erro") or len(raw) < 25:
+            # Translate/extract topic-driven fallback dynamically instead of a static scene
+            raw = (
+                f"Editorial magazine photograph visually depicting {custom_visual_hint or topic[:120]}, "
+                f"modern engineering environment with interconnected precision systems and natural directional lighting, "
+                f"50mm lens, shallow depth of field, documentary realism, no text, no logos"
+            )
+        print(f"[VisualPrompt] ({effective_style}/{voice_mode}/var={variation_mode}): {raw[:220]}")
         return raw
 
     # ── Auto Topics ──────────────────────────────────────────────────────────
@@ -321,7 +348,11 @@ class GeminiStudio:
             if extracted:
                 live_context = f"\nFONTE ORIGINAL ({target_link}):\n{extracted}\n"
 
-        tone_desc = TONE_GUIDES.get(tone, f"Tom {tone}")
+        tone_desc = (
+            FOUNDER_TONE_GUIDES.get(tone, TONE_GUIDES.get(tone, f"Tom {tone}"))
+            if voice_mode == "founder"
+            else TONE_GUIDES.get(tone, f"Tom {tone}")
+        )
         obj_desc = OBJECTIVE_GUIDES.get(content_objective, content_objective)
 
         if voice_mode == "founder":
@@ -528,6 +559,7 @@ class GeminiStudio:
             art_style=art_style,
             voice_mode=voice_mode,
             custom_visual_hint=custom_visual_hint,
+            variation_mode=True,
         )
         image_b64, image_mime, used_img_model = self._generate_visual(
             image_prompt,

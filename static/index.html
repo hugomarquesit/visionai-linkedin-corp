@@ -345,12 +345,13 @@
             <h3 class="card-title">Configurar Criativo</h3>
             
             <div class="field-group">
-              <label>Objetivo Editorial (Mix 70 / 20 / 10 VisionAI)</label>
+              <label id="gen-objective-label">Objetivo Editorial (Mix 70 / 20 / 10 VisionAI)</label>
               <select id="gen-content-objective" class="select-field" style="border-color:#9EFF00; font-weight:700; background:rgba(15,23,42,0.9);">
                 <option value="engenharia_campo" selected>⚙️ 70% Engenharia de Campo (Autoridade Técnica — Zero Pitch)</option>
                 <option value="estudo_caso_factual">📈 20% Estudo de Caso Factual (1 Gargalo + 1 Métrica Real)</option>
                 <option value="convite_diagnostico">🎯 10% Convite para Diagnóstico (Oferta Direta 6 Semanas)</option>
                 <option value="educativo_academic">🎓 Educativo &amp; Papers Científicos (Tradução ArXiv / Pesquisa)</option>
+                <option value="pensamento_pessoal">👤 Pensamento Pessoal &amp; Arquitetura (Hugo Marques — 1ª Pessoa)</option>
               </select>
             </div>
 
@@ -457,7 +458,7 @@
               <h3 class="card-title">Live Canvas &amp; Preview no Feed 📱</h3>
               <div style="display:flex; gap:8px; align-items:center;">
                 <span id="gen-quality-badge" class="chip-badge hidden" style="background:rgba(21,128,61,0.2); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">Nota Editorial: —</span>
-                <span class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">VisionAI Feed Live</span>
+                <span id="gen-live-canvas-badge" class="chip-badge" style="background:rgba(158,255,0,0.15); color:#9EFF00; padding:4px 10px; border-radius:12px; font-weight:700; font-size:12px;">VisionAI · Feed Corporativo</span>
               </div>
             </div>
 
@@ -504,11 +505,12 @@
                 </div>
 
                 <!-- Barra rápida de direção visual + refazer imagem/vídeo direto no Live Canvas -->
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; background:rgba(2,6,23,0.55); padding:8px 10px; border-radius:8px; border:1px solid #1e293b;">
-                  <input type="text" id="custom-visual-hint" class="input-field" style="flex:1; min-width:190px; padding:7px 10px; font-size:12px; background:#0f172a;" placeholder="Opcional: descreva a cena da foto (ex: arquitetura minimalista de dados, mesa de engenheiro...)" />
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; background:rgba(2,6,23,0.55); padding:8px 10px; border-radius:8px; border:1px solid #1e293b;">
+                  <input type="text" id="custom-visual-hint" class="input-field" style="flex:1; min-width:190px; padding:7px 10px; font-size:12px; background:#0f172a;" placeholder="Opcional: descreva a cena da foto (ex: arquitetos integrando agentes de IA em painéis de dados...)" />
                   <button type="button" class="btn-mini primary" id="quick-regen-img-btn" onclick="regenerateMediaFromText('image')">🖼️ Refazer Foto</button>
                   <button type="button" class="btn-mini" id="quick-regen-vid-btn" style="border-color:#a78bfa; color:#c4b5fd;" onclick="regenerateMediaFromText('video')">🎥 Gerar Vídeo MP4</button>
                 </div>
+                <div id="gen-visual-prompt-preview" class="hidden" style="font-size:11px; color:#94a3b8; background:rgba(15,23,42,0.7); border:1px solid #1e293b; border-radius:6px; padding:6px 10px; margin-bottom:12px; line-height:1.4;"></div>
 
                 <!-- LinkedIn Post Reactions Bar -->
                 <div class="li-post-actions-bar" style="display:flex; justify-content:space-around; border-top:1px solid #1e293b; padding-top:12px;">
@@ -1235,6 +1237,6 @@
 <!-- TOAST -->
 <div id="toast" class="toast hidden"></div>
 
-<script src="/static/app.js?v=462"></script>
+<script src="/static/app.js?v=463"></script>
 </body>
 </html>

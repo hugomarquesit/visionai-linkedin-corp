@@ -983,6 +983,8 @@ class LLMGateway:
         # NVIDIA FLUX API enforces max 800 characters on prompt (HTTP 422 otherwise)
         safe_prompt = re.sub(r"\s+", " ", (prompt or "")).strip()[:720]
 
+        # Fast-fail timeout for flux.2-klein-4b (known to hang on NVIDIA edge) so flux-3-image-klein takes over fast
+        effective_timeout = 14 if "flux.2-klein" in spec["id"] else timeout
         def _invoke(p_text: str):
             payload = {
                 "prompt": p_text[:720],
@@ -990,7 +992,7 @@ class LLMGateway:
                 "height": spec.get("default_height", 1024),
                 "steps": spec.get("default_steps", 4),
             }
-            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp = requests.post(url, headers=headers, json=payload, timeout=effective_timeout)
             if resp.status_code != 200:
                 raise RuntimeError(f"NVIDIA Image API {resp.status_code}: {resp.text[:300]}")
             data = resp.json()
@@ -1005,12 +1007,11 @@ class LLMGateway:
 
         b64_img, data = _invoke(safe_prompt)
         if not b64_img:
-            # Retry once with a clean, neutral editorial photograph prompt if filtered/empty
-            fallback_prompt = (
-                "Editorial architectural photograph of a modern glass and warm walnut office workspace, "
-                "minimalist desk with sleek aluminum laptop, natural directional morning window light, "
-                "50mm lens, shallow depth of field, high-end magazine photography"
-            )
+            # Retry once with a simplified, neutral version of the SAME topic prompt (never a static unrelated scene)
+            cleaned_retry = re.sub(r"\b(no|without|never)\s+[a-z0-9\-]+", "", safe_prompt, flags=re.IGNORECASE)
+            cleaned_retry = re.sub(r"[^A-Za-z0-9,.\- ]+", " ", cleaned_retry)
+            cleaned_retry = re.sub(r"\s+", " ", cleaned_retry).strip()[:320]
+            fallback_prompt = f"{cleaned_retry}, documentary editorial photography, natural lighting, 50mm lens"
             b64_img, data = _invoke(fallback_prompt)
 
         if not b64_img:

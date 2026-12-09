@@ -305,23 +305,23 @@ async function generatePostFromTrend(idx, target = 'organization') {
   if (!item) return;
 
   currentSourceUrl = item.source_url || "";
-  if ($('gen-publish-target')) $('gen-publish-target').value = target;
-  if ($('gen-voice-mode')) $('gen-voice-mode').value = (target === 'member') ? 'founder' : 'corporate';
-  if ($('gen-art-style') && target === 'member') $('gen-art-style').value = 'editorial_executive';
-  // Desliga pesquisa web redundante pois já temos os dados reais do Radar (evita timeout 524!)
-  if ($('gen-web-research')) $('gen-web-research').checked = false;
-  if (typeof syncVoiceAndTarget === 'function') syncVoiceAndTarget();
+  const voiceMode = (target === 'member') ? 'founder' : 'corporate';
+  const isArxiv = (item.source_url || '').toLowerCase().includes('arxiv.org');
+
+  // Aplica o preset COMPLETO e isolado (Pessoal Hugo vs Empresa VisionAI) já no 1º clique!
+  if (typeof applyVoicePreset === 'function') {
+    applyVoicePreset(voiceMode, { fromTrend: true, isArxiv });
+  } else {
+    if ($('gen-publish-target')) $('gen-publish-target').value = target;
+    if ($('gen-voice-mode')) $('gen-voice-mode').value = voiceMode;
+    if ($('gen-web-research')) $('gen-web-research').checked = false;
+  }
 
   // Se o usuário já rodou "Ler & Resumir", injeta o briefing real + ângulo escolhido (corte limpo por palavra)
   const rawTopic = item._briefing
     ? `${item.title} | ${item._briefing.executive_summary || ''} | Ângulo: ${target === 'member' ? (item._briefing.angle_hugo || '') : (item._briefing.angle_visionai || '')}`
     : `${item.title}${item.summary ? ' — ' + item.summary : ''}`;
   item.suggested_topic = rawTopic.length > 380 ? rawTopic.substring(0, 380).replace(/\s+\S*$/, '') : rawTopic;
-
-  if (item.source_url) {
-    if ($('gen-content-objective')) $('gen-content-objective').value = 'educativo_academic';
-    if ($('gen-web-research')) $('gen-web-research').checked = true;
-  }
 
   // Exibe a prévia completa do PDF em PT-BR no Canvas do Gerador
   if (item.pdf_preview_ptbr && $('paper-pdf-preview-box') && $('paper-pdf-preview-content')) {
@@ -1643,6 +1643,15 @@ async function generatePost() {
 
       // Inject Image or Video
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || currentMediaMode, data.image_description);
+      const vpEl = $('gen-visual-prompt-preview');
+      if (vpEl) {
+        if (data.image_prompt) {
+          vpEl.innerHTML = `<strong style="color:#9EFF00;">🎨 Cena gerada pela IA (FLUX):</strong> ${escapeHtml(data.image_prompt)}`;
+          vpEl.classList.remove('hidden');
+        } else {
+          vpEl.classList.add('hidden');
+        }
+      }
 
       if ($('gen-chars')) $('gen-chars').textContent = `${data.char_count || data.content.length} caracteres`;
       if ($('gen-model-tag')) $('gen-model-tag').textContent = data.model || 'modelo ativo';
@@ -1760,6 +1769,8 @@ function updateLiveCanvasAuthorHeader(voiceMode) {
   const av = $('li-preview-avatar');
   const au = $('li-preview-author');
   const sub = $('li-preview-sub');
+  const badge = $('gen-live-canvas-badge');
+  const objLabel = $('gen-objective-label');
   if (av) {
     av.textContent = isFounder ? 'HM' : 'V';
     av.style.background = isFounder ? 'linear-gradient(135deg, #a78bfa, #38bdf8)' : 'linear-gradient(135deg, #9EFF00, #00E5FF)';
@@ -1774,17 +1785,40 @@ function updateLiveCanvasAuthorHeader(voiceMode) {
       ? 'Tecnologia, Arquitetura Enterprise & IA • 1.332 seguidores'
       : 'Engenharia de IA Aplicada • visionai.com.br';
   }
+  if (badge) {
+    badge.textContent = isFounder ? 'Hugo Marques · Feed Pessoal' : 'VisionAI · Feed Corporativo';
+    badge.style.color = isFounder ? '#c4b5fd' : '#9EFF00';
+    badge.style.background = isFounder ? 'rgba(167,139,250,0.18)' : 'rgba(158,255,0,0.15)';
+  }
+  if (objLabel) {
+    objLabel.textContent = isFounder
+      ? 'Objetivo Editorial (Perfil Pessoal — Hugo Marques)'
+      : 'Objetivo Editorial (Mix 70 / 20 / 10 VisionAI)';
+  }
 }
+
+function applyVoicePreset(voiceMode, { fromTrend = false, isArxiv = false } = {}) {
+  const isFounder = voiceMode === 'founder';
+  if ($('gen-voice-mode')) $('gen-voice-mode').value = isFounder ? 'founder' : 'corporate';
+  if ($('gen-publish-target')) $('gen-publish-target').value = isFounder ? 'member' : 'organization';
+  if ($('gen-content-objective')) {
+    $('gen-content-objective').value = isFounder
+      ? 'pensamento_pessoal'
+      : (isArxiv ? 'educativo_academic' : 'engenharia_campo');
+  }
+  if ($('gen-format')) $('gen-format').value = 'insight';
+  if ($('gen-tone')) $('gen-tone').value = isFounder ? 'diagnostico_executivo' : 'engenharia_direta';
+  if ($('gen-overlay-style')) $('gen-overlay-style').value = 'photo_pure';
+  if ($('gen-art-style')) $('gen-art-style').value = 'auto';
+  if (fromTrend && $('gen-web-research')) $('gen-web-research').checked = false;
+  if ($('custom-visual-hint') && fromTrend) $('custom-visual-hint').value = '';
+  updateLiveCanvasAuthorHeader(isFounder ? 'founder' : 'corporate');
+}
+window.applyVoicePreset = applyVoicePreset;
 
 function syncVoiceAndTarget() {
   const voice = $('gen-voice-mode') ? $('gen-voice-mode').value : 'corporate';
-  if ($('gen-publish-target')) {
-    $('gen-publish-target').value = voice === 'founder' ? 'member' : 'organization';
-  }
-  if ($('gen-art-style') && voice === 'founder' && $('gen-art-style').value === 'photo') {
-    $('gen-art-style').value = 'editorial_executive';
-  }
-  updateLiveCanvasAuthorHeader(voice);
+  applyVoicePreset(voice, { fromTrend: false });
 }
 window.syncVoiceAndTarget = syncVoiceAndTarget;
 
@@ -1852,6 +1886,11 @@ async function regenerateMediaFromText(forcedMediaType = null) {
 
     if (ok && data && data.image_base64) {
       updateMediaDisplay(data.image_base64, data.image_mime, data.media_type || targetMedia);
+      const vpEl = $('gen-visual-prompt-preview');
+      if (vpEl && data.image_prompt) {
+        vpEl.innerHTML = `<strong style="color:#9EFF00;">🎨 Cena gerada pela IA (FLUX):</strong> ${escapeHtml(data.image_prompt)}`;
+        vpEl.classList.remove('hidden');
+      }
       const isSvgFb = (data.image_mime || '').includes('svg') || data.image_model === 'svg-fallback';
       showToast(
         isSvgFb
