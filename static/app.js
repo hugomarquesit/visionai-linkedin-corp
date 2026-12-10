@@ -1246,6 +1246,8 @@ async function publishPost() {
   const btn = $('publish-post-btn');
   btn.disabled = true;
   btn.textContent = draft ? 'A guardar...' : 'A publicar no LinkedIn...';
+  const btnSpinner = btn.querySelector('.spinner');
+  if (btnSpinner) btnSpinner.classList.remove('hidden');
   $('post-result').className = 'result-box hidden';
 
   const payload = {
@@ -1262,8 +1264,9 @@ async function publishPost() {
     body: JSON.stringify(payload),
   });
 
+  if (btnSpinner) btnSpinner.classList.add('hidden');
   btn.disabled = false;
-  btn.textContent = 'Publicar na Vizionai';
+  btn.textContent = draft ? 'Guardar Rascunho' : 'Publicar no LinkedIn';
 
   const resultEl = $('post-result');
   resultEl.classList.remove('hidden');
@@ -1271,7 +1274,7 @@ async function publishPost() {
     resultEl.className = 'result-box success';
     resultEl.textContent = draft
       ? '✅ Rascunho guardado com sucesso!'
-      : `✅ Post publicado na página Vizionai! ${data.id ? 'ID: ' + data.id : ''}`;
+      : `✅ Post publicado na página VisionAI! ${data.id ? 'ID: ' + data.id : ''}`;
     $('post-text').value = '';
     showToast('Post publicado com sucesso!', 'success');
   } else {
