@@ -797,12 +797,15 @@ async function doLogin(e) {
   setLoading('login-btn-text', null, false);
   $('login-btn').disabled = true;
   $('login-btn-text').textContent = 'A entrar...';
+  const spinner = $('login-spinner');
+  if (spinner) spinner.classList.remove('hidden');
 
   const { ok, data } = await apiFetch('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ username: user, password: pass }),
   });
 
+  if (spinner) spinner.classList.add('hidden');
   if (ok) {
     applyRolePermissions(data?.role || 'admin');
     showApp();
