@@ -1107,6 +1107,19 @@ async function loadFollowers() {
       }).join('');
     container.appendChild(card);
   });
+
+  const followerCount = data.count || 0;
+  const kpiContainer = $('followers-kpi-container');
+  const emptyState = $('followers-empty-state');
+  if (kpiContainer && emptyState) {
+    if (followerCount > 0) {
+      kpiContainer.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+    } else {
+      kpiContainer.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+    }
+  }
 }
 
 // ═══════════════════════════════════════════════════════ ORG
@@ -2239,6 +2252,7 @@ async function init() {
   addEv('refresh-drafts-empty', 'click', loadDrafts);
   addEv('refresh-governance-empty', 'click', loadGovernanceQueue);
   addEv('refresh-analytics-empty', 'click', loadAnalytics);
+  addEv('refresh-followers-empty', 'click', loadFollowers);
 
   // Studio — Generate & Auto
   addEv('generate-post-btn', 'click', generatePost);

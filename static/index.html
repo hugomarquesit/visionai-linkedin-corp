@@ -843,13 +843,25 @@
         </div>
         <button class="btn-primary" id="refresh-followers">Actualizar</button>
       </div>
-      <div class="kpi-grid">
+      <div id="followers-kpi-container" class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">Total de Seguidores</div>
           <div class="kpi-value" id="total-followers-kpi">—</div>
-          <div class="kpi-sub">página VisionAi</div>
+          <div class="kpi-sub">página VisionAI</div>
         </div>
       </div>
+
+      <!-- Estado vazio aprimorado de seguidores -->
+      <div id="followers-empty-state" class="empty-state-enhanced hidden" style="margin-top:24px;">
+        <div class="empty-icon-large">👥</div>
+        <h3>Nenhum dado de seguidores ainda</h3>
+        <p>A análise demográfica dos seguidores ficará disponível depois que a página acumular dados. Publique conteúdos para começar a atrair seguidores.</p>
+        <div class="empty-actions" style="justify-content:center;">
+          <button class="btn-ai" onclick="switchTab('studio')">✦ Criar Primeiro Post</button>
+          <button class="btn-secondary" id="refresh-followers-empty">🔄 Atualizar Seguidores</button>
+        </div>
+      </div>
+
       <div class="ai-banner" id="followers-ai-banner">
         <div class="ai-banner-icon">✦</div>
         <div class="ai-banner-text" id="followers-ai-text">A carregar análise da IA...</div>
