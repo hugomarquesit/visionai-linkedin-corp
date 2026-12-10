@@ -1047,6 +1047,20 @@ async function loadAnalytics() {
     },
     options: chartOptions(),
   });
+
+  // Mostrar/ocultar estado vazio aprimorado quando não há dados de analytics
+  const hasAnalyticsData = impressions.some(v => v > 0) || engagements.some(v => v > 0);
+  const chartsContainer = $('analytics-charts-container');
+  const emptyState = $('analytics-empty-state');
+  if (chartsContainer && emptyState) {
+    if (hasAnalyticsData) {
+      chartsContainer.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+    } else {
+      chartsContainer.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+    }
+  }
 }
 
 // ═══════════════════════════════════════════════════════ FOLLOWERS
@@ -2224,6 +2238,7 @@ async function init() {
   addEv('refresh-drafts-btn', 'click', loadDrafts);
   addEv('refresh-drafts-empty', 'click', loadDrafts);
   addEv('refresh-governance-empty', 'click', loadGovernanceQueue);
+  addEv('refresh-analytics-empty', 'click', loadAnalytics);
 
   // Studio — Generate & Auto
   addEv('generate-post-btn', 'click', generatePost);

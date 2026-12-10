@@ -810,13 +810,27 @@
         <div class="ai-banner-icon">✦</div>
         <div class="ai-banner-text" id="analytics-ai-text">A carregar análise da IA...</div>
       </div>
-      <div class="chart-card">
-        <h3>Impressões por Mês</h3>
-        <div class="chart-container"><canvas id="analytics-chart"></canvas></div>
+      <!-- Analytics Charts (oculto quando não há dados) -->
+      <div id="analytics-charts-container">
+        <div class="chart-card">
+          <h3>Impressões por Mês</h3>
+          <div class="chart-container"><canvas id="analytics-chart"></canvas></div>
+        </div>
+        <div class="chart-card mt-2">
+          <h3>Engagement por Mês (%)</h3>
+          <div class="chart-container"><canvas id="engagement-chart"></canvas></div>
+        </div>
       </div>
-      <div class="chart-card mt-2">
-        <h3>Engagement por Mês (%)</h3>
-        <div class="chart-container"><canvas id="engagement-chart"></canvas></div>
+
+      <!-- Estado vazio aprimorado do analytics -->
+      <div id="analytics-empty-state" class="empty-state-enhanced hidden" style="margin-top:24px;">
+        <div class="empty-icon-large">📈</div>
+        <h3>Sem dados de performance ainda</h3>
+        <p>Ainda não há histórico de impressões ou engagement para exibir. Publique posts no Estúdio IA para começar a acumular dados de performance.</p>
+        <div class="empty-actions" style="justify-content:center;">
+          <button class="btn-ai" onclick="switchTab('studio')">✦ Criar Primeiro Post</button>
+          <button class="btn-secondary" id="refresh-analytics-empty">🔄 Atualizar Analytics</button>
+        </div>
       </div>
     </section>
 
