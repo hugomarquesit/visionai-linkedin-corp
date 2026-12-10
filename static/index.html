@@ -518,9 +518,13 @@
             <div id="linkedin-preview-card" class="linkedin-preview-card" style="background:#0f172a; border:1px solid #1e293b; border-radius:12px; padding:16px; margin-bottom:16px;">
               
               <!-- Initial Empty State -->
-              <div id="gen-empty-state" class="empty-state" style="text-align:center; padding:32px 16px;">
-                <div class="empty-icon" style="font-size:32px; color:#9EFF00; margin-bottom:12px;">✦</div>
-                <p style="color:#94a3b8; font-size:14px;">Insira o tema desejado no painel à esquerda e clique em <b>"Gerar Post &amp; Criativo Visual"</b> para ver a publicação completa aqui.</p>
+              <div id="gen-empty-state" class="empty-state-enhanced" style="text-align:center; padding:48px 24px; margin-top:16px;">
+                <div class="empty-icon-large" style="color:#9EFF00;">✦</div>
+                <h3 style="color:var(--text-primary); font-size:16px; font-weight:700; margin:0;">Nenhum post gerado ainda</h3>
+                <p style="color:var(--text-secondary); font-size:13px; line-height:1.6; max-width:420px; margin:0;">Insira o tema desejado no painel à esquerda e clique em <strong>"Gerar Post &amp; Criativo Visual"</strong> para criar sua primeira publicação com IA.</p>
+                <div class="empty-actions" style="justify-content:center; margin-top:16px;">
+                  <button class="btn-ai" id="btn-gen-first-post" onclick="switchTab('studio'); document.getElementById('gen-topic')?.focus();">✦ Criar Primeiro Post</button>
+                </div>
               </div>
 
               <!-- Output Content (revealed when post is generated) -->

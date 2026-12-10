@@ -794,6 +794,19 @@ async function doLogin(e) {
   const user = $('login-user').value.trim();
   const pass = $('login-pass').value.trim();
   $('login-error').classList.add('hidden');
+
+  // Validação inline simples
+  let hasError = false;
+  if (!user) {
+    showFieldError('login-user', 'Preencha o utilizador');
+    hasError = true;
+  }
+  if (!pass) {
+    showFieldError('login-pass', 'Preencha a password');
+    hasError = true;
+  }
+  if (hasError) return;
+
   setLoading('login-btn-text', null, false);
   $('login-btn').disabled = true;
   $('login-btn-text').textContent = 'A entrar...';
@@ -819,6 +832,16 @@ async function doLogin(e) {
     $('login-btn').disabled = false;
     $('login-btn-text').textContent = 'Entrar';
   }
+}
+
+function showFieldError(fieldId, message) {
+  const el = $(fieldId);
+  if (!el) return;
+  el.classList.add('error');
+  // Remove erro ao digitar novamente
+  el.addEventListener('input', () => {
+    el.classList.remove('error');
+  }, { once: true });
 }
 
 async function doLogout() {
