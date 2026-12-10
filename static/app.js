@@ -1409,7 +1409,17 @@ async function loadDrafts() {
     }).join('');
   } else {
     if (badge) badge.textContent = '0';
-    draftsContainer.innerHTML = '<div class="empty-state"><p>Nenhum rascunho guardado ainda. Gere um post no Estúdio IA ou na Semana Editorial.</p></div>';
+    draftsContainer.innerHTML = `
+      <div class="empty-state-enhanced">
+        <div class="empty-icon-large">📝</div>
+        <h3>Nenhum rascunho ainda</h3>
+        <p>Comece criando seu primeiro post no Estúdio IA ou escreva diretamente na Gestão de Posts.</p>
+        <div class="empty-actions">
+          <button class="btn-ai" onclick="switchTab('studio')">✦ Criar no Estúdio IA</button>
+          <button class="btn-secondary" id="refresh-drafts-empty">🔄 Atualizar</button>
+        </div>
+      </div>
+    `;
   }
 }
 
@@ -2173,6 +2183,8 @@ async function init() {
   addEv('publish-post-btn', 'click', publishPost);
   addEv('open-studio-btn', 'click', () => switchTab('studio'));
   addEv('refresh-drafts-btn', 'click', loadDrafts);
+  addEv('refresh-drafts-empty', 'click', loadDrafts);
+  addEv('refresh-governance-empty', 'click', loadGovernanceQueue);
 
   // Studio — Generate & Auto
   addEv('generate-post-btn', 'click', generatePost);
@@ -3011,7 +3023,16 @@ async function loadGovernanceQueue() {
   const items = data.items || [];
   if (badge) badge.textContent = String(data.pending_count || 0);
   if (!items.length) {
-    listEl.innerHTML = '<div class="empty-state"><p>Nenhum item na trilha de governança ainda.</p></div>';
+    listEl.innerHTML = `
+      <div class="empty-state-enhanced">
+        <div class="empty-icon-large">🛡️</div>
+        <h3>Fila de governança vazia</h3>
+        <p>Não há itens aguardando aprovação. Quando houver, você poderá revisar e decidir aqui ou pelo Telegram.</p>
+        <div class="empty-actions">
+          <button class="btn-secondary" id="refresh-governance-empty">🔄 Atualizar Fila</button>
+        </div>
+      </div>
+    `;
     return;
   }
   const isRev = currentUserRole === 'reviewer';

@@ -269,6 +269,15 @@
             <button class="btn-mini" id="refresh-drafts-btn">🔄 Atualizar</button>
           </div>
           <div id="drafts-list" class="drafts-list">
+            <div class="empty-state-enhanced hidden">
+              <div class="empty-icon-large">📝</div>
+              <h3>Nenhum rascunho ainda</h3>
+              <p>Comece criando seu primeiro post no Estúdio IA ou escreva diretamente aqui.</p>
+              <div class="empty-actions">
+                <button class="btn-ai" onclick="switchTab('studio')">✦ Criar no Estúdio IA</button>
+                <button class="btn-secondary" id="refresh-drafts-empty">🔄 Atualizar</button>
+              </div>
+            </div>
             <div class="empty-state"><p>Nenhum rascunho guardado ainda.</p></div>
           </div>
         </div>
@@ -281,6 +290,14 @@
           <button class="btn-mini" onclick="loadGovernanceQueue()">🔄 Atualizar Fila</button>
         </div>
         <div id="governance-queue-list" class="drafts-list">
+          <div class="empty-state-enhanced hidden">
+            <div class="empty-icon-large">🛡️</div>
+            <h3>Fila de governança vazia</h3>
+            <p>Não há itens aguardando aprovação. Quando houver, você poderá revisar e decidir aqui ou pelo Telegram.</p>
+            <div class="empty-actions">
+              <button class="btn-secondary" id="refresh-governance-empty">🔄 Atualizar Fila</button>
+            </div>
+          </div>
           <div class="empty-state"><p>Nenhum item aguardando aprovação no momento.</p></div>
         </div>
       </div>
@@ -292,6 +309,14 @@
           <button class="btn-mini" id="refresh-published-btn" onclick="loadPublishedPosts()">🔄 Sincronizar LinkedIn</button>
         </div>
         <div id="published-posts-list" class="drafts-list">
+          <div class="empty-state-enhanced hidden">
+            <div class="empty-icon-large">📢</div>
+            <h3>Nenhum post publicado ainda</h3>
+            <p>Sua página LinkedIn ainda não tem posts publicados. Use o Estúdio IA para criar e publicar seu primeiro conteúdo.</p>
+            <div class="empty-actions">
+              <button class="btn-ai" onclick="switchTab('studio')">✦ Criar Primeiro Post</button>
+            </div>
+          </div>
           <div class="empty-state"><p>Carregando posts publicados na página VisionAI...</p></div>
         </div>
       </div>
