@@ -9,12 +9,120 @@ let engagementChart = null;
 
 function $(id) { return document.getElementById(id); }
 
-function showToast(msg, type = 'info', duration = 3500) {
-  const t = $('toast');
-  t.textContent = msg;
+let toastContainer = null;
+
+function _ensureToastContainer() {
+  if (toastContainer) return toastContainer;
+  toastContainer = document.createElement('div');
+  toastContainer.id = 'toast-container';
+  toastContainer.className = 'toast-container';
+  document.body.appendChild(toastContainer);
+  return toastContainer;
+}
+
+function showToast(msg, type = 'info', duration = 4000) {
+  const container = _ensureToastContainer();
+  const t = document.createElement('div');
   t.className = `toast ${type}`;
-  t.classList.remove('hidden');
-  setTimeout(() => t.classList.add('hidden'), duration);
+  t.innerHTML = `
+    <div style="display:flex; align-items:flex-start; gap:10px;">
+      <span style="font-size:13px; line-height:1.5;">${msg}</span>
+    </div>
+    <progress value="100" max="100"></progress>
+  `;
+  container.appendChild(t);
+
+  // Anima a barra de progresso
+  const progress = t.querySelector('progress');
+  let start = Date.now();
+  const anim = setInterval(() => {
+    const elapsed = Date.now() - start;
+    const pct = Math.max(0, 100 - (elapsed / duration) * 100);
+    progress.value = pct;
+    if (pct <= 0) clearInterval(anim);
+  }, 50);
+
+  setTimeout(() => {
+    t.style.animation = 'fadeOut 300ms ease forwards';
+    setTimeout(() => t.remove(), 300);
+  }, duration);
+  return t;
+}
+
+function showConfirm(title, text, onConfirm, onCancel, confirmText = 'Confirmar', cancelText = 'Cancelar') {
+  // Remove modal existente se houver
+  const existing = document.querySelector('.modal-overlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal-card">
+      <div class="modal-title">${title}</div>
+      <div class="modal-text">${text}</div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="modal-cancel">${cancelText}</button>
+        <button class="btn-ai" id="modal-confirm">${confirmText}</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  // Força reflow para animação
+  requestAnimationFrame(() => overlay.classList.add('visible'));
+
+  const btnConfirm = overlay.querySelector('#modal-confirm');
+  const btnCancel = overlay.querySelector('#modal-cancel');
+  const cleanup = () => {
+    overlay.classList.remove('visible');
+    setTimeout(() => overlay.remove(), 200);
+    btnConfirm.removeEventListener('click', handleConfirm);
+    btnCancel.removeEventListener('click', handleCancel);
+    overlay.removeEventListener('click', handleBackdrop);
+  };
+
+  const handleConfirm = (e) => {
+    e.stopPropagation();
+    cleanup();
+    if (onConfirm) onConfirm();
+  };
+  const handleCancel = (e) => {
+    e.stopPropagation();
+    cleanup();
+    if (onCancel) onCancel();
+  };
+  const handleBackdrop = (e) => {
+    if (e.target === overlay) {
+      cleanup();
+      if (onCancel) onCancel();
+    }
+  };
+
+  btnConfirm.addEventListener('click', handleConfirm);
+  btnCancel.addEventListener('click', handleCancel);
+  overlay.addEventListener('click', handleBackdrop);
+}
+
+function setButtonLoading(btn, loading, loadingText = null) {
+  if (!btn) return;
+  if (loading) {
+    btn.classList.add('btn-loading');
+    btn.disabled = true;
+    const originalText = btn.innerHTML;
+    btn.dataset.originalHtml = originalText;
+    if (loadingText) {
+      btn.innerHTML = `<span class="btn-spinner"></span> ${loadingText}`;
+    } else {
+      btn.innerHTML = `<span class="btn-spinner"></span> ${originalText}`;
+    }
+  } else {
+    btn.classList.remove('btn-loading');
+    btn.disabled = false;
+    if (btn.dataset.originalHtml) {
+      btn.innerHTML = btn.dataset.originalHtml;
+      delete btn.dataset.originalHtml;
+    }
+  }
 }
 
 function setLoading(btnTextId, spinnerId, loading, text = null) {
