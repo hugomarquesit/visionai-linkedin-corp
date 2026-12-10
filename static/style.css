@@ -486,6 +486,20 @@ body {
 select.select-field { appearance: none; cursor: pointer; }
 .textarea { resize: vertical; min-height: 120px; }
 
+/* ── Foco visível para acessibilidade (navegação por teclado) ─── */
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ai:focus-visible,
+.btn-mini:focus-visible,
+.nav-item:focus-visible,
+.studio-tab:focus-visible,
+.input-field:focus-visible,
+.select-field:focus-visible,
+.textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ── Erro inline em campos ─────────────────────────────────────── */
 .input-field.error,
 .select-field.error,

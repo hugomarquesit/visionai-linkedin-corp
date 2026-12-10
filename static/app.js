@@ -2234,7 +2234,13 @@ async function init() {
   document.querySelectorAll('.nav-item').forEach(btn => {
     const tab = btn.dataset.tab;
     if (tab && navTooltips[tab]) btn.title = navTooltips[tab];
+    btn.setAttribute('aria-label', navTooltips[tab] || btn.textContent.trim());
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // ARIA labels para elementos principais da página
+  document.querySelectorAll('.page-header h1').forEach(h => {
+    if (!h.getAttribute('aria-label')) h.setAttribute('aria-label', h.textContent.trim());
   });
 
   // Studio tabs
