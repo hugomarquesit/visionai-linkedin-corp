@@ -2243,6 +2243,19 @@ async function init() {
     if (!h.getAttribute('aria-label')) h.setAttribute('aria-label', h.textContent.trim());
   });
 
+  // Mobile menu toggle
+  const btnMobile = $('btn-mobile-menu');
+  const btnClose = $('btn-close-sidebar');
+  const sidebarEl = document.querySelector('.sidebar');
+  if (btnMobile && btnClose && sidebarEl) {
+    btnMobile.addEventListener('click', () => sidebarEl.classList.add('open'));
+    btnClose.addEventListener('click', () => sidebarEl.classList.remove('open'));
+    // Fechar ao clicar em um item de navegação (mobile)
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.addEventListener('click', () => sidebarEl.classList.remove('open'));
+    });
+  }
+
   // Studio tabs
   document.querySelectorAll('.studio-tab').forEach(btn => {
     btn.addEventListener('click', () => switchStudio(btn.dataset.studio));

@@ -442,8 +442,47 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
+/* ── Mobile Menu Button ────────────────────────────────────────── */
+.btn-mobile-menu {
+  display: none;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+}
+.btn-mobile-menu:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.btn-close-sidebar {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+}
+.btn-close-sidebar:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 @media (max-width: 900px) {
+  .btn-mobile-menu { display: block; position: fixed; top: 12px; left: 12px; z-index: 200; background: var(--bg-card); border: 1px solid var(--border); }
   .two-col-layout { grid-template-columns: 1fr; }
+  .main-content { margin-left: 0; padding: 16px; max-width: 100vw; padding-top: 56px; }
+  .sidebar { transform: translateX(-100%); transition: transform 0.3s ease; }
+  .sidebar.open { transform: translateX(0); }
+  .kpi-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .kpi-value { font-size: 22px; }
+  .page-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .page-header .btn-row { width: 100%; justify-content: flex-start; }
+  .btn-row { flex-direction: column; }
+  .btn-row button { width: 100%; justify-content: center; }
 }
 
 /* ── Form Fields ───────────────────────────────────────────────── */
