@@ -774,9 +774,13 @@
             </div>
           </div>
           <div id="strategy-output" class="strategy-output">
-            <div class="empty-state">
-              <div class="empty-icon">📅</div>
-              <p>Clique em "Gerar Estratégia" para a IA criar um plano editorial personalizado</p>
+            <div class="empty-state-enhanced" style="padding:32px 24px; margin-top:16px;">
+              <div class="empty-icon-large" style="color:#9EFF00;">📅</div>
+              <h3 style="color:var(--text-primary); font-size:16px; font-weight:700; margin:0;">Sem estratégia editorial ainda</h3>
+              <p style="color:var(--text-secondary); font-size:13px; line-height:1.6; max-width:420px; margin:0;">Clique em "Gerar Estratégia" para a IA criar um plano editorial personalizado baseado na performance da sua página.</p>
+              <div class="empty-actions" style="justify-content:flex-start; margin-top:16px;">
+                <button class="btn-ai" id="btn-gen-first-strategy" onclick="document.getElementById('generate-strategy-btn')?.click()">✦ Gerar Primeira Estratégia</button>
+              </div>
             </div>
           </div>
         </div>
@@ -798,6 +802,14 @@
             <span id="hashtags-btn-text">✦ Gerar Hashtags com IA</span>
             <span id="hashtags-spinner" class="spinner hidden"></span>
           </button>
+          <div id="hashtags-empty-state" class="empty-state-enhanced hidden" style="padding:32px 24px; margin-top:16px;">
+            <div class="empty-icon-large" style="color:#9EFF00;">🏷️</div>
+            <h3 style="color:var(--text-primary); font-size:16px; font-weight:700; margin:0;">Sem hashtags geradas ainda</h3>
+            <p style="color:var(--text-secondary); font-size:13px; line-height:1.6; max-width:420px; margin:0;">Insira um tema e clique em "Gerar Hashtags com IA" para obter sugestões de hashtags para seus posts.</p>
+            <div class="empty-actions" style="justify-content:flex-start; margin-top:16px;">
+              <button class="btn-ai" id="btn-gen-first-hashtags" onclick="document.getElementById('generate-hashtags-btn')?.click()">✦ Gerar Hashtags</button>
+            </div>
+          </div>
           <div id="hashtags-output" class="hashtags-output hidden"></div>
         </div>
       </div>
