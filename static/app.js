@@ -2163,8 +2163,21 @@ async function init() {
   addEv('login-form', 'submit', doLogin);
   addEv('logout-btn', 'click', doLogout);
 
-  // Nav
+  // Nav + Tooltips
+  const navTooltips = {
+    dashboard: 'Dashboard Executivo — Visão geral das métricas da página LinkedIn',
+    posts: 'Gestão de Posts — Criar, revisar e publicar posts no LinkedIn',
+    studio: 'Estúdio IA — Gerar posts e criativos com inteligência artificial',
+    analytics: 'Analytics — Performance detalhada com insights da IA',
+    calendar: 'Calendário — Planejamento editorial de conteúdo',
+    followers: 'Seguidores — Análise demográfica da audiência',
+    org: 'Organização — Informações da página corporativa VisionAI',
+    profile: 'Perfil Pessoal — Gestão do perfil de Hugo Marques',
+    'ai-settings': 'Admin & APIs — Configurações de IA, LinkedIn, Telegram e governança',
+  };
   document.querySelectorAll('.nav-item').forEach(btn => {
+    const tab = btn.dataset.tab;
+    if (tab && navTooltips[tab]) btn.title = navTooltips[tab];
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
