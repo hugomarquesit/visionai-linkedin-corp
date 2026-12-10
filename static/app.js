@@ -877,14 +877,41 @@ async function loadDashboard() {
   if (!ok) { showToast('Erro ao carregar dashboard', 'error'); return; }
 
   // KPIs
-  $('kpi-followers').textContent = formatNum(data.kpis?.followers);
-  $('kpi-impressions').textContent = formatNum(data.kpis?.total_impressions_12m);
-  $('kpi-likes').textContent = formatNum(data.kpis?.total_likes_12m);
-  $('kpi-comments').textContent = formatNum(data.kpis?.total_comments_12m);
-  $('kpi-engagement').textContent = (data.kpis?.avg_engagement_pct ?? 0) + '%';
-  if ($('kpi-page-views')) $('kpi-page-views').textContent = formatNum(data.page_stats?.page_views ?? 0);
-  if ($('kpi-website-clicks')) $('kpi-website-clicks').textContent = `cliques no site: ${formatNum(data.page_stats?.website_clicks ?? 0)}`;
-  if ($('kpi-pending-approvals')) $('kpi-pending-approvals').textContent = formatNum(data.pipeline?.pending_approvals ?? 0);
+  const kpis = data.kpis || {};
+  const pageStats = data.page_stats || {};
+  const pipeline = data.pipeline || {};
+
+  const totalFollowers = kpis.followers ?? 0;
+  const totalImpressions = kpis.total_impressions_12m ?? 0;
+  const totalLikes = kpis.total_likes_12m ?? 0;
+  const totalComments = kpis.total_comments_12m ?? 0;
+  const avgEngagement = kpis.avg_engagement_pct ?? 0;
+  const pageViews = pageStats.page_views ?? 0;
+  const websiteClicks = pageStats.website_clicks ?? 0;
+  const pendingApprovals = pipeline.pending_approvals ?? 0;
+
+  $('kpi-followers').textContent = formatNum(totalFollowers);
+  $('kpi-impressions').textContent = formatNum(totalImpressions);
+  $('kpi-likes').textContent = formatNum(totalLikes);
+  $('kpi-comments').textContent = formatNum(totalComments);
+  $('kpi-engagement').textContent = avgEngagement + '%';
+  if ($('kpi-page-views')) $('kpi-page-views').textContent = formatNum(pageViews);
+  if ($('kpi-website-clicks')) $('kpi-website-clicks').textContent = `cliques no site: ${formatNum(websiteClicks)}`;
+  if ($('kpi-pending-approvals')) $('kpi-pending-approvals').textContent = formatNum(pendingApprovals);
+
+  // Mostrar/ocultar estado vazio aprimorado quando não há dados
+  const hasAnyData = totalFollowers > 0 || totalImpressions > 0 || totalLikes > 0 || totalComments > 0 || pageViews > 0 || websiteClicks > 0 || pendingApprovals > 0;
+  const kpiContainer = $('kpi-grid-container');
+  const emptyState = $('dashboard-empty-state');
+  if (kpiContainer && emptyState) {
+    if (hasAnyData) {
+      kpiContainer.classList.remove('hidden');
+      emptyState.classList.add('hidden');
+    } else {
+      kpiContainer.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+    }
+  }
 
   // Sidebar
   $('sidebar-org-name').textContent = data.org?.name || 'VisionAI';
@@ -2138,6 +2165,7 @@ async function init() {
 
   // Dashboard & Refresh Buttons
   addEv('refresh-dashboard', 'click', loadDashboard);
+  addEv('refresh-dashboard-empty', 'click', loadDashboard);
   addEv('refresh-analytics', 'click', loadAnalytics);
   addEv('refresh-followers', 'click', loadFollowers);
   addEv('refresh-org', 'click', loadOrg);

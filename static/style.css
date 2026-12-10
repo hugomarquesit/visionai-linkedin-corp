@@ -872,6 +872,41 @@ select.select-field { appearance: none; cursor: pointer; }
 .empty-icon { font-size: 32px; opacity: 0.5; }
 .empty-state p { font-size: 13px; }
 
+/* ── Empty State Aprimorado (com ação) ─────────────────────────── */
+.empty-state-enhanced {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  gap: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.empty-icon-large { font-size: 48px; opacity: 0.4; margin-bottom: 8px; }
+.empty-state-enhanced h3 {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+}
+.empty-state-enhanced p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  max-width: 420px;
+  margin: 0;
+}
+.empty-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
 /* Markdown-like rendering inside AI outputs */
 .ai-md h1, .ai-md h2, .ai-md h3 { color: var(--text-primary); margin: 12px 0 6px; font-weight: 600; }
 .ai-md h1 { font-size: 16px; }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VisionAI — LinkedIn Corporate Manager</title>
-  <meta name="description" content="Painel de gestão corporativa do LinkedIn da VisionAi — Multi-Model AI Studio" />
+  <meta name="description" content="Painel de gestão corporativa do LinkedIn da VisionAI — Multi-Model AI Studio" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050811'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-weight='900' font-size='36' fill='%239EFF00'%3EV%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,7 +22,7 @@
       <span>VisionAI</span>
     </div>
     <h1 class="login-title">LinkedIn Corporate Manager</h1>
-    <p class="login-sub">Gestão corporativa da página Vizionai</p>
+    <p class="login-sub">Gestão corporativa da página LinkedIn da VisionAI</p>
     <form id="login-form" class="login-form">
       <div class="field-group">
         <label>Utilizador</label>
@@ -118,10 +118,15 @@
           <h1 class="page-title">Dashboard Executivo</h1>
           <p class="page-sub">Visão geral da página LinkedIn da VisionAI</p>
         </div>
-        <button class="btn-primary" id="refresh-dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          Atualizar
-        </button>
+        <div class="btn-row" style="justify-content:flex-end; gap:8px;">
+          <button class="btn-ai full-width" id="btn-create-first-post" onclick="switchTab('studio')">
+            ✦ Criar Primeiro Post
+          </button>
+          <button class="btn-primary" id="refresh-dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Atualizar
+          </button>
+        </div>
       </div>
 
       <!-- AI Insight Banner -->
@@ -130,8 +135,8 @@
         <div class="ai-banner-text" id="ai-insight-text">Carregando insight executivo da IA...</div>
       </div>
 
-      <!-- KPI Cards -->
-      <div class="kpi-grid">
+      <!-- KPI Cards (oculto quando não há dados) -->
+      <div id="kpi-grid-container" class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">Seguidores</div>
           <div class="kpi-value" id="kpi-followers">—</div>
@@ -166,6 +171,17 @@
           <div class="kpi-label">Fila de Aprovação</div>
           <div class="kpi-value" id="kpi-pending-approvals">—</div>
           <div class="kpi-sub">aguardando governança</div>
+        </div>
+      </div>
+
+      <!-- Estado vazio aprimorado do dashboard (mostrado quando não há dados) -->
+      <div id="dashboard-empty-state" class="empty-state-enhanced hidden" style="margin-top:24px;">
+        <div class="empty-icon-large">📊</div>
+        <h3>Dashboard ainda sem dados</h3>
+        <p>Não há métricas da página LinkedIn ainda. Publique seu primeiro post no Estúdio IA para começar a acumular impressões, likes e seguidores.</p>
+        <div class="empty-actions">
+          <button class="btn-ai" onclick="switchTab('studio')">✦ Criar Primeiro Post</button>
+          <button class="btn-secondary" id="refresh-dashboard-empty">🔄 Atualizar Dashboard</button>
         </div>
       </div>
 
