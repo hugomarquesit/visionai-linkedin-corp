@@ -37,7 +37,7 @@
 | `linkedin_corp.py` | `LinkedInCorporate` (App `245710320`, Org `106355456`, Community Management API `v202604` com sintaxe Rest.li 2.0 + fallbacks `/v2`, comentários, visitas à página, analytics pessoais `memberFollowersCount` & `memberCreatorPostAnalytics`) e `LinkedInPersonal` (App `245590406`, `openid profile email w_member_social`). |
 | `growth_agent.py` | `VisionAIGrowthAgent`: monitora Dashboard + posts publicados + pipeline 1x/dia ou sob demanda. Primário `thinkingmachines/inkling-2-small` (timeout 25s, mesmo `NVIDIA_API_KEY`) com fallback automático para `nvidia/nemotron-3.5-super-vl-120b-a12b`. Embute 3 skills: DNA VisionAI, Engenharia B2B e Marketing 70/20/10. |
 | `telegram_governor.py` | `TelegramGovernor`: Fila de Governança (`ApprovalQueueItem`), envio de auditorias com botões (`🏢 Foto`, `🎥 Vídeo`, `👤 Hugo`), envio de previews reais (`sendPhoto` / `sendVideo`) para aprovação em 1 clique e webhook seguro (`/api/telegram/webhook`, validando `X-Telegram-Bot-Api-Secret-Token` e `chat_id`). |
-| `static/index.html` & `static/app.js` | SPA em Vanilla JS + Chart.js. Sempre incrementar o query string `app.js?v=NNN` ao alterar `app.js` para cache-busting, e garantir **zero IDs HTML duplicados**. |
+| `static/index.html` & `static/app.js` | SPA em Vanilla JS + Chart.js. Sempre incrementar o query string `app.js?v=NNN` ao alterar `app.js` para cache-busting, e garantir **zero IDs HTML duplicados**. Inclui estados vazios aprimorados, loading states, toasts múltiplos, modal de confirmação, validação inline, foco visível para acessibilidade e menu mobile responsivo. |
 
 ---
 
@@ -59,8 +59,36 @@
 - **RBAC:** `role == "reviewer"` só pode fazer `GET` nas rotas listadas em `REVIEWER_ALLOWED_GET_PATHS` em `main.py` — qualquer escrita, geração de IA ou rota admin retorna `HTTP 403`.
 
 ---
+## 5. Interface & Usabilidade (UI/UX)
 
-## 5. Verificação & Testes (Obrigatório antes de Commit/Deploy)
+### Melhorias Implementadas (V38.0.0)
+- **Estados vazios**: Todas as seções sem dados exibem mensagens com sugestões de ação (Dashboard, Analytics, Seguidores, Drafts, Governança, Posts, Estratégia, Hashtags).
+- **Loading states**: Spinners visuais em botões de login, publicar e todas as ações de IA.
+- **Skeleton loading**: Elementos esqueléticos durante carregamento inicial.
+- **Toasts múltiplos**: Notificações com barra de progresso que não se sobrescrevem.
+- **Modal de confirmação**: Diálogo genérico para ações destrutivas.
+- **Validação inline**: Campos de login validados com destaque visual de erro.
+- **Acessibilidade**: Foco visível (`focus-visible`) e ARIA labels em navegação e títulos.
+- **Menu mobile**: Sidebar responsiva com botão hamburger em telas < 900px.
+- **Tooltips**: Descritivos em todos os itens da sidebar.
+- **Marca**: Nome "VisionAI" padronizado em toda a interface.
+
+### CSS Classes Principais
+- `.skeleton`, `.skeleton-text`, `.skeleton-card`, `.skeleton-kpi` — loading visual
+- `.btn-loading` — estado de carregamento em botões
+- `.toast-container`, `.toast` — notificações múltiplas
+- `.modal-overlay`, `.modal-card` — modal de confirmação
+- `.status-badge` — badges de status (success, warning, error, info)
+- `.empty-state-enhanced` — estados vazios com ações
+
+### Regras de Desenvolvimento UI
+- Sempre incrementar o query string `app.js?v=NNN` ao alterar `app.js` para cache-busting.
+- Garantir zero IDs HTML duplicados.
+- Todos os botões de ação principal devem ter loading state durante operações assíncronas.
+- Estados vazios devem sempre incluir um botão de ação sugerida.
+
+---
+## 6. Verificação & Testes (Obrigatório antes de Commit/Deploy)
 
 ```bash
 # 1. Sintaxe Python & JS

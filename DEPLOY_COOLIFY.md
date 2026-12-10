@@ -46,10 +46,51 @@
 
   ## Passo 4 — Deploy
 
-  Clica **Deploy** e aguarda. O Coolify vai:
+  ### Opção A — Deploy Manual no Painel
+  Clica **Deploy** na aplicação `visionai-linkedin-corp` no painel Coolify (`https://painel.visionai.com.br`) e aguarda:
   1. Build do Docker image (instala dependências Python)
   2. Arrancar o container na porta 8001
   3. Configurar reverse proxy com HTTPS
+
+  ### Opção B — Deploy via API do Coolify
+  Se o deploy automático por webhook do GitHub não estiver configurado, use a API:
+
+  ```bash
+  # Obtenha o token da API do Coolify nas configurações do usuário
+  export COOLIFY_TOKEN="seu_token_aqui"
+
+  # Disparar deploy da aplicação visionai-linkedin-corp (UUID: r2ebh94xeldq19jo10r6c066)
+  curl -s -X POST \
+    -H "Authorization: Bearer $COOLIFY_TOKEN" \
+    -H "Content-Type: application/json" \
+    "http://192.168.15.4:8000/api/v1/deploy?uuid=r2ebh94xeldq19jo10r6c066"
+  ```
+
+  O retorno será algo como:
+  ```json
+  {
+    "deployments": [
+      {
+        "message": "Application visionai-linkedin-corp deployment queued.",
+        "resource_uuid": "r2ebh94xeldq19jo10r6c066",
+        "deployment_uuid": "a4aljvsiws0akb7memvfrotm"
+      }
+    ]
+  }
+  ```
+
+  Para verificar o status:
+  ```bash
+  curl -s -H "Authorization: Bearer $COOLIFY_TOKEN" \
+    "http://192.168.15.4:8000/api/v1/deployments/a4aljvsiws0akb7memvfrotm" | python3 -m json.tool
+  ```
+
+  ### Configurar Deploy Automático (Webhook GitHub)
+  Para evitar deploys manuais, configure o webhook do GitHub no painel Coolify:
+  1. No painel Coolify, vá à aplicação `visionai-linkedin-corp`
+  2. Acesse **Webhooks** ou **GitHub Integration**
+  3. Adicione o webhook para a branch `main`
+  4. Toda vez que fizer `git push origin main`, o Coolify fará o deploy automaticamente
 
   ---
 
