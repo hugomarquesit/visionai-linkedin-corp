@@ -1222,6 +1222,24 @@ async def cancel_scheduled_post(post_id: int, _: bool = Depends(require_auth)):
 def serve_spa():
     return FileResponse(os.path.join(BASE_DIR, "static", "index.html"))
 
+# ── Nova interface MUI (beta), servida em /app ──────────────────────────────
+# O build do frontend/ vai para static/app (ver frontend/README.md).
+MUI_APP_DIR = os.path.join(BASE_DIR, "static", "app")
+MUI_ASSETS_DIR = os.path.join(MUI_APP_DIR, "assets")
+
+# Ficheiros com hash no nome podem ser cacheados; o index.html não.
+if os.path.isdir(MUI_ASSETS_DIR):
+    app.mount("/app/assets", StaticFiles(directory=MUI_ASSETS_DIR), name="mui-assets")
+
+
+@app.get("/app")
+@app.get("/app/{spa_path:path}")
+def serve_mui_app(spa_path: str = ""):
+    index_path = os.path.join(MUI_APP_DIR, "index.html")
+    if not os.path.isfile(index_path):
+        raise HTTPException(status_code=404, detail="Interface MUI indisponível")
+    return FileResponse(index_path, headers={"Cache-Control": "no-cache"})
+
 # ── Entry point ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8000))

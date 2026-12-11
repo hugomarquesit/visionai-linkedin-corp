@@ -9,6 +9,8 @@
 
 - **Serviço:** `https://corp.visionai.com.br` (FastAPI + Uvicorn, Docker `python:3.11-slim` + `libcairo2` + `ffmpeg`).
 - **Repositório:** `github.com/hugomarquesit/visionai-linkedin-corp.git` (branch `main`).
+- **Interfaces:** a SPA em Vanilla JS (`static/index.html` + `static/app.js`) continua sendo a interface principal em `/`. A nova interface MUI (`frontend/`, build em `static/app`) está em beta em `/app` (ver secção 2.1).
+- **Dockerfile:** inalterado (`python:3.11-slim`). O build do frontend MUI é feito localmente e o resultado é commitado em `static/app`; o Coolify não executa Node.
 - **Coolify App UUID:** `r2ebh94xeldq19jo10r6c066` (painel `https://painel.visionai.com.br`).
 - **Volume Persistente (sobrevive a todos os redeploys):**
   - Montado em `/app/data` com `DATA_DIR=/app/data`.
@@ -37,7 +39,51 @@
 | `linkedin_corp.py` | `LinkedInCorporate` (App `245710320`, Org `106355456`, Community Management API `v202604` com sintaxe Rest.li 2.0 + fallbacks `/v2`, comentários, visitas à página, analytics pessoais `memberFollowersCount` & `memberCreatorPostAnalytics`) e `LinkedInPersonal` (App `245590406`, `openid profile email w_member_social`). |
 | `growth_agent.py` | `VisionAIGrowthAgent`: monitora Dashboard + posts publicados + pipeline 1x/dia ou sob demanda. Primário `thinkingmachines/inkling-2-small` (timeout 25s, mesmo `NVIDIA_API_KEY`) com fallback automático para `nvidia/nemotron-3.5-super-vl-120b-a12b`. Embute 3 skills: DNA VisionAI, Engenharia B2B e Marketing 70/20/10. |
 | `telegram_governor.py` | `TelegramGovernor`: Fila de Governança (`ApprovalQueueItem`), envio de auditorias com botões (`🏢 Foto`, `🎥 Vídeo`, `👤 Hugo`), envio de previews reais (`sendPhoto` / `sendVideo`) para aprovação em 1 clique e webhook seguro (`/api/telegram/webhook`, validando `X-Telegram-Bot-Api-Secret-Token` e `chat_id`). |
-| `static/index.html` & `static/app.js` | SPA em Vanilla JS + Chart.js. Sempre incrementar o query string `app.js?v=NNN` ao alterar `app.js` para cache-busting, e garantir **zero IDs HTML duplicados**. Inclui estados vazios aprimorados, loading states, toasts múltiplos, modal de confirmação, validação inline, foco visível para acessibilidade e menu mobile responsivo. |
+| `static/index.html` & `static/app.js` | SPA em Vanilla JS + Chart.js — interface principal em `/`. Sempre incrementar o query string `app.js?v=NNN` ao alterar `app.js` para cache-busting, e garantir **zero IDs HTML duplicados**. Inclui estados vazios aprimorados, loading states, toasts múltiplos, modal de confirmação, validação inline, foco visível para acessibilidade e menu mobile responsivo. |
+| `frontend/` | Nova interface em React 19 + TypeScript + Vite + MUI v7 (beta em `/app`). O build vai para `static/app/` e é commitado. Hoje: Login, Dashboard, Estúdio IA e Posts. Ver secção 2.1. |
+
+## 2.1 Nova interface MUI (beta em `/app`)
+
+A interface nova está em migração gradual. Enquanto não houver paridade, a SPA em Vanilla JS continua sendo a principal em `/`, e as telas ainda não migradas são abertas a partir do menu lateral da interface nova.
+
+### Estado da migração
+| Tela | Interface |
+|---|---|
+| Login, Dashboard, Estúdio IA (gerar post), Posts (rascunhos e publicados) | Nova (MUI), em `/app/...` |
+| Calendário, Analytics, Seguidores, Organização, Perfil pessoal, Config IA & APIs | Atual (Vanilla JS), em `/...` |
+
+### Stack
+- **React 19 + TypeScript + Vite** (`frontend/`), TypeScript estrito (`noUnusedLocals`, `noUnusedParameters`).
+- **Material UI v7** (`@mui/material`, `@mui/icons-material`, Emotion). Tema escuro VisionAI em `frontend/src/theme/index.ts` (accent `#9EFF00`).
+- **React Router** com `basename` `/app`; **Axios** com o cookie da sessão.
+- Um 401 da API dispara `UNAUTHORIZED_EVENT`; o `AuthProvider` limpa a sessão e as rotas protegidas voltam para o login (não há redirect forçado).
+
+### Como o build chega a produção
+1. `npm run build` em `frontend/` faz a verificação de tipos e grava em `static/app/` (`index.html` + `assets/` com hash no nome).
+2. `static/app/` é commitado junto com as alterações em `frontend/`. **Não edite `static/app/` à mão.**
+3. O Dockerfile não muda: o Coolify apenas copia os arquivos. O FastAPI serve `/app`, `/app/*` (fallback para o `index.html`) e `/app/assets/*` em `main.py`.
+4. Se `frontend/` for alterado sem reconstruir e commitar, a produção continua com a versão anterior.
+
+### Comandos
+```bash
+cd corporate/frontend
+npm ci                 # instala as dependências conforme package-lock.json
+npm run typecheck      # tsc --noEmit
+npm run build          # typecheck + build para ../static/app
+npm run dev            # http://localhost:5173/app/ (proxy de /api para localhost:8000)
+```
+
+**Atenção:** importar `main.py` (inclusive ao usar `npm run dev` com o backend local) arranca os workers em background e carrega o `.env` da pasta. Em máquina de desenvolvimento, rode o backend numa cópia limpa ou num contêiner.
+
+**Repositório em disco de rede (CIFS):** `npm install` e `rm -rf node_modules` diretamente na pasta do repositório são extremamente lentos (milhares de arquivos pequenos). Instale e construa a partir de uma cópia de `frontend/` em disco local e copie de volta o `package-lock.json` e o resultado do build.
+
+### Regras
+- Nunca commite `node_modules/`.
+- Nunca exiba nem commite credenciais, tokens ou senhas na interface.
+- Mostre apenas dados vindos da API, sem valores ou variações fictícias.
+- Telas ainda não migradas apontam para a interface atual; não criar botões sem função.
+- Botões de ações assíncronas mostram estado de carregamento; estados vazios trazem uma ação sugerida.
+- `role == "reviewer"` oculta ações de escrita (gerar, excluir); o backend também responde 403.
 
 ---
 
@@ -91,9 +137,10 @@
 ## 6. Verificação & Testes (Obrigatório antes de Commit/Deploy)
 
 ```bash
-# 1. Sintaxe Python & JS
+# 1. Sintaxe Python, JS & frontend MUI
 /home/hugomarques/.venv/bin/python -m py_compile corporate/main.py corporate/database.py corporate/llm_gateway.py corporate/gemini_studio.py corporate/media_renderer.py corporate/research_fetcher.py corporate/linkedin_corp.py corporate/growth_agent.py corporate/telegram_governor.py
 node --check corporate/static/app.js
+cd corporate/frontend && npx tsc --noEmit
 
 # 2. Suite de testes comportamentais (usa SQLite temporário isolado — nunca toca o DB em mount CIFS)
 /home/hugomarques/.venv/bin/python -m unittest discover -s corporate/tests -p "test_*.py" -v
