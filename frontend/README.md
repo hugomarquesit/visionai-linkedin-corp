@@ -1,6 +1,6 @@
 # Interface MUI (beta em `/app`)
 
-Interface nova do VisionAI Corporate LinkedIn Manager em React 19, TypeScript, Vite e Material UI v7. Está em migração gradual: as telas ainda não migradas continuam na interface em Vanilla JS (`../static/index.html`).
+Interface nova do VisionAI Corporate LinkedIn Manager em React 19, TypeScript, Vite e Material UI v7. Inclui as telas principais: Login, Dashboard, Estúdio IA, Posts, Calendário (fila de agendamento + semana editorial), Analytics, Seguidores, Organização (incluindo Brand DNA), Perfil pessoal e Config IA & APIs (modelos/keys, LinkedIn, perfil pessoal, Telegram).
 
 O guia completo (estado da migração, regras e processo de build) está na secção 2.1 do [`../AGENTS.md`](../AGENTS.md).
 

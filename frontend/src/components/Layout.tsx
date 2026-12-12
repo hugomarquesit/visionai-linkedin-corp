@@ -23,7 +23,6 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
@@ -40,21 +39,17 @@ interface AppRoute {
   icon: ReactNode;
 }
 
-/** Ecrãs já migrados para a interface MUI. */
+/** Ecrãs migrados para a interface MUI. */
 const APP_ROUTES: AppRoute[] = [
   { path: '/dashboard', label: 'Dashboard', icon: <DashboardOutlinedIcon /> },
   { path: '/studio', label: 'Estúdio IA', icon: <AutoAwesomeOutlinedIcon /> },
   { path: '/posts', label: 'Posts', icon: <ArticleOutlinedIcon /> },
-];
-
-/** Ecrãs ainda na versão atual do app; abrem com navegação completa. */
-const LEGACY_ROUTES: Array<{ href: string; label: string; icon: ReactNode }> = [
-  { href: '/calendar', label: 'Calendário', icon: <CalendarMonthOutlinedIcon /> },
-  { href: '/analytics', label: 'Analytics', icon: <InsightsOutlinedIcon /> },
-  { href: '/followers', label: 'Seguidores', icon: <PeopleOutlineIcon /> },
-  { href: '/org', label: 'Organização', icon: <BusinessOutlinedIcon /> },
-  { href: '/profile', label: 'Perfil pessoal', icon: <PersonOutlineIcon /> },
-  { href: '/ai-settings', label: 'Config IA & APIs', icon: <SettingsOutlinedIcon /> },
+  { path: '/calendar', label: 'Calendário', icon: <CalendarMonthOutlinedIcon /> },
+  { path: '/analytics', label: 'Analytics', icon: <InsightsOutlinedIcon /> },
+  { path: '/followers', label: 'Seguidores', icon: <PeopleOutlineIcon /> },
+  { path: '/org', label: 'Organização', icon: <BusinessOutlinedIcon /> },
+  { path: '/profile', label: 'Perfil pessoal', icon: <PersonOutlineIcon /> },
+  { path: '/ai-settings', label: 'Config IA & APIs', icon: <SettingsOutlinedIcon /> },
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
@@ -114,26 +109,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </List>
 
         <Divider sx={{ my: 2 }} />
-
-        <Typography variant="overline" component="div" sx={{ px: 2, color: 'text.disabled' }}>
-          Versão atual do app
-        </Typography>
-        <List disablePadding>
-          {LEGACY_ROUTES.map((item) => (
-            <ListItem key={item.href} disablePadding>
-              <ListItemButton
-                component="a"
-                href={item.href}
-                onClick={onNavigate}
-                sx={{ borderRadius: 1.5, py: 1, mb: 0.25 }}
-              >
-                <ListItemIcon sx={{ minWidth: 36, color: 'text.secondary' }}>{item.icon}</ListItemIcon>
-                <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: '0.9rem' }} />
-                <OpenInNewIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
-              </ListItemButton>
-            </ListItem>
-          ))}
-        </List>
       </Box>
 
       <Box sx={{ px: 2.5, pb: 2.5, pt: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>

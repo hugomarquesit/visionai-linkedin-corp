@@ -44,13 +44,15 @@
 
 ## 2.1 Nova interface MUI (beta em `/app`)
 
-A interface nova está em migração gradual. Enquanto não houver paridade, a SPA em Vanilla JS continua sendo a principal em `/`, e as telas ainda não migradas são abertas a partir do menu lateral da interface nova.
+A interface nova está em migração gradual. A SPA em Vanilla JS continua a ser servida em `/`, mas as telas principais já foram migradas para a nova interface MUI em `/app/...`.
 
 ### Estado da migração
 | Tela | Interface |
 |---|---|
 | Login, Dashboard, Estúdio IA (gerar post), Posts (rascunhos e publicados) | Nova (MUI), em `/app/...` |
-| Calendário, Analytics, Seguidores, Organização, Perfil pessoal, Config IA & APIs | Atual (Vanilla JS), em `/...` |
+| Calendário (fila de agendamento + semana editorial), Analytics, Seguidores, Organização (incluindo Brand DNA), Perfil pessoal, Config IA & APIs (modelos/keys, LinkedIn, perfil pessoal, Telegram) | Nova (MUI), em `/app/...` |
+
+Recursos avançados ainda não migrados (Governança, Inbox de Comentários, Radar de Tendências, Papers, Carrossel, Revisão de rascunho, Estratégia/Hashtags, Agente Monitor) continuam na interface em Vanilla JS (`/...`).
 
 ### Stack
 - **React 19 + TypeScript + Vite** (`frontend/`), TypeScript estrito (`noUnusedLocals`, `noUnusedParameters`).
@@ -81,7 +83,7 @@ npm run dev            # http://localhost:5173/app/ (proxy de /api para localhos
 - Nunca commite `node_modules/`.
 - Nunca exiba nem commite credenciais, tokens ou senhas na interface.
 - Mostre apenas dados vindos da API, sem valores ou variações fictícias.
-- Telas ainda não migradas apontam para a interface atual; não criar botões sem função.
+- Telas ainda não migradas permanecem na interface atual; não criar botões sem função.
 - Botões de ações assíncronas mostram estado de carregamento; estados vazios trazem uma ação sugerida.
 - `role == "reviewer"` oculta ações de escrita (gerar, excluir); o backend também responde 403.
 

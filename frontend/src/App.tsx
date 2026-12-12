@@ -2,11 +2,17 @@ import { Box, CircularProgress, Typography } from '@mui/material';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import Analytics from '@/pages/Analytics';
+import Calendar from '@/pages/Calendar';
 import Dashboard from '@/pages/Dashboard';
+import Followers from '@/pages/Followers';
 import Login from '@/pages/Login';
 import NotFound from '@/pages/NotFound';
+import Org from '@/pages/Org';
+import Profile from '@/pages/Profile';
 import Posts from '@/pages/Posts';
 import Studio from '@/pages/Studio';
+import AiSettings from '@/pages/AiSettings';
 
 function ProtectedLayout() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -45,6 +51,12 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/studio" element={<Studio />} />
         <Route path="/posts" element={<Posts />} />
+        <Route path="/calendar" element={<Calendar />} />
+        <Route path="/analytics" element={<Analytics />} />
+        <Route path="/followers" element={<Followers />} />
+        <Route path="/org" element={<Org />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/ai-settings" element={<AiSettings />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>
