@@ -152,24 +152,24 @@ export interface OrgDescription {
   localized?: Record<string, string>;
 }
 
-export interface OrgInfo {
+export interface OrgData {
   localizedName?: string;
   vanityName?: string;
   description?: OrgDescription | null;
   websiteUrl?: string;
-  id?: string;
+  id?: string | number;
 }
 
 export interface OrgAdmin {
-  roleAssignee?: {
+  'roleAssignee~'?: {
     firstName?: { localized?: Record<string, string> };
     lastName?: { localized?: Record<string, string> };
   };
 }
 
 export interface OrgResponse {
-  org?: OrgInfo;
-  admins?: { data?: { elements?: OrgAdmin[] } };
+  org?: { ok?: boolean; data?: OrgData };
+  admins?: { ok?: boolean; data?: { elements?: OrgAdmin[] } };
 }
 
 export interface BrandDNA {

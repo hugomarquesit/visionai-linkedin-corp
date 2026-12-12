@@ -13,28 +13,29 @@ import {
 import api, { getApiErrorMessage } from '@/api/client';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/contexts/AuthContext';
-import type { BrandDNA, OrgAdmin, OrgResponse } from '@/types';
+import type { BrandDNA, OrgAdmin, OrgData, OrgResponse } from '@/types';
+import { formatNumber } from '@/utils/format';
 
 interface Notice {
   type: 'success' | 'error';
   text: string;
 }
 
-function localizedText(locale: string, source?: { localized?: Record<string, string> } | null): string {
+function localizedText(source: { localized?: Record<string, string> } | null | undefined, locale: string): string {
   if (!source?.localized) return '—';
   return source.localized[locale] || source.localized['en_US'] || '—';
 }
 
 function AdminName(admin: OrgAdmin): string {
-  const first = admin.roleAssignee?.firstName?.localized;
-  const last = admin.roleAssignee?.lastName?.localized;
+  const first = admin['roleAssignee~']?.firstName?.localized;
+  const last = admin['roleAssignee~']?.lastName?.localized;
   if (!first || !last) return '—';
   return `${first['pt_BR'] || first['en_US'] || '—'} ${last['pt_BR'] || last['en_US'] || '—'}`;
 }
 
 function AdminInitials(admin: OrgAdmin): string {
-  const first = admin.roleAssignee?.firstName?.localized;
-  const last = admin.roleAssignee?.lastName?.localized;
+  const first = admin['roleAssignee~']?.firstName?.localized;
+  const last = admin['roleAssignee~']?.lastName?.localized;
   const f = first?.['pt_BR'] || first?.['en_US'] || '';
   const l = last?.['pt_BR'] || last?.['en_US'] || '';
   return ((f[0] || '') + (l[0] || '')).toUpperCase() || 'A';
@@ -80,6 +81,8 @@ export default function Org() {
   const busy = org.loading;
   const error = org.error;
 
+  const orgInfo: OrgData | undefined = org.data?.org?.data;
+
   return (
     <Box>
       <Box sx={{ mb: 3.5 }}>
@@ -110,37 +113,37 @@ export default function Org() {
               <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
                 Detalhes da Página
               </Typography>
-              {org.data.org ? (
+              {orgInfo ? (
                 <Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                     <Typography variant="body2" color="text.secondary">
                       Nome
                     </Typography>
-                    <Typography variant="body2">{org.data.org.localizedName || '—'}</Typography>
+                    <Typography variant="body2">{orgInfo.localizedName || '—'}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                     <Typography variant="body2" color="text.secondary">
                       Vanity URL
                     </Typography>
-                    <Typography variant="body2">linkedin.com/company/{org.data.org.vanityName || '—'}</Typography>
+                    <Typography variant="body2">linkedin.com/company/{orgInfo.vanityName || '—'}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                     <Typography variant="body2" color="text.secondary">
                       Descrição
                     </Typography>
-                    <Typography variant="body2">{localizedText('pt_BR', org.data.org.description)}</Typography>
+                    <Typography variant="body2">{localizedText(orgInfo.description, 'pt_BR')}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
                     <Typography variant="body2" color="text.secondary">
                       Website
                     </Typography>
-                    <Typography variant="body2">{org.data.org.websiteUrl || '—'}</Typography>
+                    <Typography variant="body2">{orgInfo.websiteUrl || '—'}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75 }}>
                     <Typography variant="body2" color="text.secondary">
                       ID
                     </Typography>
-                    <Typography variant="body2">{org.data.org.id || '—'}</Typography>
+                    <Typography variant="body2">{formatNumber(Number(orgInfo.id) || 0)}</Typography>
                   </Box>
                 </Box>
               ) : (
